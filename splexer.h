@@ -158,6 +158,14 @@ typedef enum {
 } Sp_Lexer_Return_Code;
 
 typedef struct {
+    uint8_t c_line_comments;
+    uint8_t c_block_comments;
+    uint8_t lua_line_comments;
+    uint8_t pound_line_comments;
+    uint8_t lumped_unknown_ops;
+} Sp_Lexer_Opts;
+
+typedef struct {
     Sp_String_Builder file;
     size_t file_idx;
     Sp_Dynamic_Array(size_t) eols;
@@ -166,8 +174,10 @@ typedef struct {
 
     Sp_Lexer_Token tok;
 
-    Sp_Lexer_State state;
     Sp_Dynamic_Array(Sp_Lexer_Token) tokens;
+    Sp_Lexer_State state;
+
+    Sp_Lexer_Opts opts;
 } Sp_Lexer;
 
 /*
@@ -178,7 +188,7 @@ SPExtern bool splexer_char_is_valid_id(char c);
 /*
  * Initializes an instance of Sp_Lexer. Returns 1 if splexer is NULL or path is invalid, and 0 otherwise.
  */
-SPExtern int splexer_init(Sp_Lexer *splexer, const char *path);
+SPExtern int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts);
 
 /* Evaluates whether a given character `c` could be appended to the current working token.
  *

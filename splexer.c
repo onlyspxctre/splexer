@@ -29,7 +29,7 @@ static inline char splexer_char_interpret_escape(char escaped_char) {
     }
 }
 
-int splexer_init(Sp_Lexer *splexer, const char *path) {
+int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts) {
     if (!splexer) {
         return 1;
     }
@@ -38,6 +38,8 @@ int splexer_init(Sp_Lexer *splexer, const char *path) {
     if (!f) {
         return 1;
     }
+
+    splexer->opts = opts;
 
     for (Sp_Lexer_Tokens i = 0; i < TOK_Unknown; ++i) {
         switch (i) {
@@ -171,12 +173,10 @@ int splexer_token_append(Sp_Lexer *splexer, const char *c) {
                     splexer->tok.type = TOK_ID;
                     break;
                 }
-            }
-#ifdef GRANULAR_TOK_UNKNOWN
-            else {
+            } else if (!splexer->opts.lumped_unknown_ops) {
                 return 0;
             }
-#endif
+
             goto def;
         default:
         def:
@@ -220,8 +220,7 @@ Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Tok
     if (!splexer || !token) {
         return (Sp_Lexer_Token_Line) {
             .line = SIZE_MAX,
-            .col = SIZE_MAX
-        };
+            .col = SIZE_MAX};
     }
     if (token->sv.ptr < splexer->file.data || token->sv.ptr >= splexer->file.data + splexer->file.count) {
         return (Sp_Lexer_Token_Line) {0};
@@ -265,15 +264,19 @@ Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
                 }
                 break;
             case SPLEXER_STATE_COMMENT:
+                if (!splexer->opts.c_line_comments) {
+                    // TODO: this is blocking on different single-line comment type support
+                    return SPLEXER_ERROR;
+                }
                 if (splexer->file.data[splexer->file_idx] != '\n') {
                     continue;
                 }
                 splexer->state = SPLEXER_STATE_IDLE;
                 break;
             case SPLEXER_STATE_MULTICOMMENT:
-#ifdef NO_MULTICOMMENT
-                return SPLEXER_ERROR;
-#endif
+                if (!splexer->opts.c_block_comments) {
+                    return SPLEXER_ERROR;
+                }
                 if (splexer->file.data[splexer->file_idx - 1] == '*' && splexer->file.data[splexer->file_idx] == '/') {
                     splexer->state = SPLEXER_STATE_IDLE;
                 }
@@ -283,6 +286,10 @@ Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
         }
     }
 
+    // TODO: this is blocking on different single-line comment type support
+    if (splexer->state == SPLEXER_STATE_COMMENT && !splexer->opts.c_line_comments) {
+        return SPLEXER_ERROR;
+    }
     // Reached EOF without escaping a multicomment.
     if (splexer->state == SPLEXER_STATE_MULTICOMMENT) {
         return SPLEXER_ERROR;

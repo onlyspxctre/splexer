@@ -16,14 +16,6 @@ SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
 .PHONY: all clean $(EXAMPLES)
 
-ifneq ($(GRANULAR_TOK_UNKNOWN),)
-override EXTRAFLAGS += -DGRANULAR_TOK_UNKNOWN
-endif
-
-ifneq ($(NO_MULTICOMMENT),)
-override EXTRAFLAGS += -DNO_MULTICOMMENT
-endif
-
 ifneq ($(RELEASE),)
 CFLAGS += -O2 -flto
 else
