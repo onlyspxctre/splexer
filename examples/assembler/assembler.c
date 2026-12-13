@@ -3,8 +3,15 @@
 // TODO: line number support in splexer
 #define TODO_LINE 0
 
-typedef enum { ARG_REG, ARG_IMM } Arg;
-typedef enum { REG_NIL, REG_A, REG_B } Register;
+typedef enum {
+    ARG_REG,
+    ARG_IMM,
+} Arg;
+typedef enum {
+    REG_NIL,
+    REG_A,
+    REG_B,
+} Register;
 typedef enum {
     ALU_NOT,
     ALU_AND,
@@ -57,14 +64,14 @@ static inline int parser_interpret_lhs(Parser *parser) {
         return 1;
     }
 
-    if (strcmp(token->sb.data, "REGA") == 0) {
+    if (sp_sv_cmp(&token->sv, &sp_cstr_slice("REGA")) == 0) {
         parser->lhs = REG_A;
         return 0;
-    } else if (strcmp(token->sb.data, "REGB") == 0) {
+    } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("REGB")) == 0) {
         parser->lhs = REG_B;
         return 0;
     } else {
-        sp_log(SP_ERROR, "Line %d: Unknown register \"%s\" at lhs", TODO_LINE, token->sb.data);
+        sp_log(SP_ERROR, "Line %d: Unknown register \"" SP_SV_FMT "\" at lhs", TODO_LINE, sp_sv_arg(token->sv));
         return 1;
     }
 }
@@ -81,14 +88,14 @@ static inline int parser_interpret_rhs(Parser *parser) {
         case TOK_ID:
             parser->rhs_arg = ARG_REG;
 
-            if (strcmp(token->sb.data, "REGA") == 0) {
+            if (sp_sv_cmp(&token->sv, &sp_cstr_slice("REGA")) == 0) {
                 parser->rhs = REG_A;
                 return 0;
-            } else if (strcmp(token->sb.data, "REGB") == 0) {
+            } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("REGB")) == 0) {
                 parser->rhs = REG_B;
                 return 0;
             } else {
-                sp_log(SP_ERROR, "Line %d: Unknown register \"%s\" at rhs", TODO_LINE, token->sb.data);
+                sp_log(SP_ERROR, "Line %d: Unknown register \"" SP_SV_FMT "\" at rhs", TODO_LINE, sp_sv_arg(token->sv));
                 return 1;
             }
             break;
@@ -176,6 +183,7 @@ static inline int load(Parser *parser) {
 
 static inline int alu_op(Parser *parser, ALUOp op) {
     parser_next_token(parser);
+
     if (parser_interpret(parser) != 0) {
         return 1;
     }
@@ -220,7 +228,7 @@ int main(int argc, char **argv) {
         sp_log(SP_ERROR, "Please provide path to an assembly file!");
         return 1;
     }
-    if (argc < 2) {
+    if (argc > 2) {
         sp_log(SP_ERROR, "Too many arguments");
         return 1;
     }
@@ -228,21 +236,30 @@ int main(int argc, char **argv) {
     Parser parser = {0};
     parser.splexer = &(Sp_Lexer) {0};
 
-    if (splexer_init(parser.splexer, argv[1]) != 0) {
+    if (splexer_init(parser.splexer, argv[1], (Sp_Lexer_Opts) {0}) != 0) {
         sp_log(SP_ERROR, "Unable to open file: \"%s\"", argv[1]);
         return 1;
     }
 
-    while (parser.splexer->state != SPLEXER_TERMINATE) {
-        splexer_tokenize(parser.splexer);
+    while (parser.splexer->state != SPLEXER_STATE_TERMINATE) {
+        if (splexer_tokenize(parser.splexer) == SPLEXER_ERROR) {
+            sp_log(SP_ERROR, "Error while tokenizing!");
+            return 1;
+        }
     }
 
     const Sp_Lexer_Token *token = parser_curr_token(&parser);
+    const Sp_Lexer_Token *prev = NULL;
+
+    if (!token) {
+        sp_log(SP_ERROR, "No initial token! Is the provided source file empty?");
+        return 1;
+    }
+
     parser.isReady = true;
     do {
-        if (token->type == TOK_Newline) {
+        if (token && prev && splexer_token_get_line(parser.splexer, prev).line != splexer_token_get_line(parser.splexer, token).line) {
             parser.isReady = true;
-            continue;
         }
 
         if (!parser.isReady) { // some token after a completed instruction
@@ -260,35 +277,37 @@ int main(int argc, char **argv) {
 
         parser.isReady = false; // set to false to await next line for next instruction
 
-        if (strcmp(token->sb.data, "LOAD") == 0) {
+        if (sp_sv_cmp(&token->sv, &sp_cstr_slice("LOAD")) == 0) {
             if (load(&parser) != 0) {
                 sp_log(SP_ERROR, "Line %d: Error assembling instruction: LOAD", TODO_LINE);
                 return 1;
             }
-        } else if (strcmp(token->sb.data, "NOT") == 0) {
+        } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("NOT")) == 0) {
             if (alu_op(&parser, ALU_NOT) != 0) {
                 sp_log(SP_ERROR, "Line %d: Error assembling instruction: NOT", TODO_LINE);
                 return 1;
             }
-        } else if (strcmp(token->sb.data, "AND") == 0) {
+        } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("AND")) == 0) {
             if (alu_op(&parser, ALU_AND) != 0) {
                 sp_log(SP_ERROR, "Line %d: Error assembling instruction: AND", TODO_LINE);
                 return 1;
             }
-        } else if (strcmp(token->sb.data, "OR") == 0) {
+        } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("OR")) == 0) {
             if (alu_op(&parser, ALU_OR) != 0) {
                 sp_log(SP_ERROR, "Line %d: Error assembling instruction: OR", TODO_LINE);
                 return 1;
             }
-        } else if (strcmp(token->sb.data, "ADD") == 0) {
+        } else if (sp_sv_cmp(&token->sv, &sp_cstr_slice("ADD")) == 0) {
             if (alu_op(&parser, ALU_ADD) != 0) {
                 sp_log(SP_ERROR, "Line %d: Error assembling instruction: ADD", TODO_LINE);
                 return 1;
             }
         } else {
-            sp_log(SP_ERROR, "Line %d: Unknown instruction: \"%s\"", TODO_LINE, token->sb.data);
+            sp_log(SP_ERROR, "Line %d: Unknown instruction: \"" SP_SV_FMT "\"", TODO_LINE, sp_sv_arg(token->sv));
             return 1;
         }
+
+        prev = token;
     } while ((token = parser_next_token(&parser)));
 
     sp_log(SP_INFO, "%s", parser.generated.data);
