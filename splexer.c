@@ -29,7 +29,7 @@ static inline char splexer_char_interpret_escape(char escaped_char) {
     }
 }
 
-int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts) {
+int splexer_init(Sp_Lexer *splexer, const char *path) {
     if (!splexer) {
         return 1;
     }
@@ -38,8 +38,6 @@ int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts) 
     if (!f) {
         return 1;
     }
-
-    splexer->opts = opts;
 
     for (Sp_Lexer_Tokens i = 0; i < TOK_Unknown; ++i) {
         switch (i) {
@@ -73,6 +71,21 @@ int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts) 
     sp_da_push(&splexer->eols, count);
 
     fclose(f);
+    return 0;
+}
+
+int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule *rule) {
+    if (!splexer || !rule) {
+        return 1;
+    }
+
+    // TODO: add a check for preventing registration of duplicate comment openers
+
+    if (rule->start_pattern.count == 0) {
+        return 1;
+    }
+
+    sp_da_push(&splexer->comment_rules, *rule);
     return 0;
 }
 
@@ -142,17 +155,6 @@ int splexer_token_append(Sp_Lexer *splexer, const char *c) {
                 break;
             }
             goto def; // we go to default generic operator handling
-        case TOK_Slash:
-            if (*c == '/') {
-                splexer->state = SPLEXER_STATE_COMMENT;
-                splexer_token_clear(splexer);
-                return 1;
-            } else if (*c == '*') {
-                splexer->state = SPLEXER_STATE_MULTICOMMENT;
-                splexer_token_clear(splexer);
-                return 1;
-            }
-            goto def;
         case TOK_Unknown:
             if (splexer->tok.sv.count == 0) {
                 if (isdigit(*c)) {
@@ -173,7 +175,9 @@ int splexer_token_append(Sp_Lexer *splexer, const char *c) {
                     splexer->tok.type = TOK_ID;
                     break;
                 }
-            } else if (!splexer->opts.lumped_unknown_ops) {
+            } else {
+                // TODO: getting rid of opts so we're just going to make every unknown tok granular for now
+                // In the future, we will be reintroducing the nongranular option.
                 return 0;
             }
 
@@ -246,15 +250,46 @@ Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Tok
 Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
     sp_ht_node_t(&splexer->tok_table) *tok_query = NULL;
     int tok_status;
-    for (; splexer->file_idx < splexer->file.count; ++splexer->file_idx) {
 
+    Sp_Lexer_Comment_Rule *curr_rule = NULL;
+
+    for (; splexer->file_idx < splexer->file.count; ++splexer->file_idx) {
         switch (splexer->state) {
             case SPLEXER_STATE_IDLE:
                 if (isspace(splexer->file.data[splexer->file_idx])) {
                     continue;
                 }
-                splexer->state = SPLEXER_STATE_TOKENIZE;
-                splexer_token_append(splexer, splexer->file.data + splexer->file_idx);
+
+                // Comments
+                // TODO: longest matching operator should be matched first
+                for (size_t i = 0; i < splexer->comment_rules.count; ++i) {
+                    if (splexer->comment_rules.data[i].start_pattern.count > splexer->file.count - splexer->file_idx) {
+                        continue;
+                    }
+
+                    Sp_String_View file_sv = {
+                        .ptr = splexer->file.data + splexer->file_idx,
+                        .count = splexer->comment_rules.data[i].start_pattern.count,
+                    };
+
+                    if (!sp_sv_eq(&file_sv, &splexer->comment_rules.data[i].start_pattern)) {
+                        continue;
+                    }
+
+                    if (splexer->comment_rules.data[i].policy == SPLEXER_COMMENT_REJECT) {
+                        return SPLEXER_ERROR;
+                    }
+
+                    splexer->state = !splexer->comment_rules.data[i].end_pattern.count ? SPLEXER_STATE_COMMENT : SPLEXER_STATE_MULTICOMMENT;
+                    curr_rule = &splexer->comment_rules.data[i];
+                    splexer->file_idx += curr_rule->start_pattern.count - 1; // for loop increments 1
+                    break;
+                }
+
+                if (!curr_rule) {
+                    splexer->state = SPLEXER_STATE_TOKENIZE;
+                    splexer_token_append(splexer, splexer->file.data + splexer->file_idx);
+                }
                 break;
             case SPLEXER_STATE_TOKENIZE:
                 // if token was not consumed or inserted, we begin lexing current token
@@ -264,32 +299,35 @@ Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
                 }
                 break;
             case SPLEXER_STATE_COMMENT:
-                if (!splexer->opts.c_line_comments) {
-                    // TODO: this is blocking on different single-line comment type support
-                    return SPLEXER_ERROR;
-                }
                 if (splexer->file.data[splexer->file_idx] != '\n') {
                     continue;
                 }
                 splexer->state = SPLEXER_STATE_IDLE;
+                curr_rule = NULL;
                 break;
             case SPLEXER_STATE_MULTICOMMENT:
-                if (!splexer->opts.c_block_comments) {
-                    return SPLEXER_ERROR;
+                if (curr_rule->end_pattern.count > splexer->file.count - splexer->file_idx) {
+                    continue;
                 }
-                if (splexer->file.data[splexer->file_idx - 1] == '*' && splexer->file.data[splexer->file_idx] == '/') {
-                    splexer->state = SPLEXER_STATE_IDLE;
+
+                Sp_String_View file_sv = {
+                    .ptr = splexer->file.data + splexer->file_idx,
+                    .count = curr_rule->end_pattern.count,
+                };
+
+                if (!sp_sv_eq(&file_sv, &curr_rule->end_pattern)) {
+                    continue;
                 }
+
+                splexer->state = SPLEXER_STATE_IDLE;
+                splexer->file_idx += curr_rule->end_pattern.count - 1; // for loop increments 1
+                curr_rule = NULL;
                 break;
             case SPLEXER_STATE_TERMINATE:
                 return SPLEXER_EOF;
         }
     }
 
-    // TODO: this is blocking on different single-line comment type support
-    if (splexer->state == SPLEXER_STATE_COMMENT && !splexer->opts.c_line_comments) {
-        return SPLEXER_ERROR;
-    }
     // Reached EOF without escaping a multicomment.
     if (splexer->state == SPLEXER_STATE_MULTICOMMENT) {
         return SPLEXER_ERROR;
@@ -351,4 +389,6 @@ void splexer_destroy(Sp_Lexer *splexer) {
     sp_ht_free(&splexer->tok_table);
 
     sp_da_free(&splexer->tokens);
+
+    sp_da_free(&splexer->comment_rules);
 }

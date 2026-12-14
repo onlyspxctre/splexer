@@ -82,45 +82,45 @@ static const char *SPLEXER_TOKEN_REGISTRY[] = {
     [TOK_Pound] = "#",
 };
 
-static const char* SPLEXER_TOKENS_LITERAL[] = {
-    [TOK_ID]                = "TOK_ID",
-    [TOK_IntLiteral]        = "TOK_IntLiteral",
-    [TOK_FloatLiteral]      = "TOK_FloatLiteral",
-    [TOK_DQStringLiteral]   = "TOK_DQStringLiteral",
-    [TOK_SQStringLiteral]   = "TOK_SQStringLiteral",
-    [TOK_LeftParen]         = "TOK_LeftParen",
-    [TOK_RightParen]        = "TOK_RightParen",
-    [TOK_LeftBraces]        = "TOK_LeftBraces",
-    [TOK_RightBraces]       = "TOK_RightBraces",
-    [TOK_Semicolon]         = "TOK_Semicolon",
-    [TOK_Comma]             = "TOK_Comma",
-    [TOK_Period]            = "TOK_Period",
-    [TOK_Arrow]             = "TOK_Arrow",
-    [TOK_Assign]            = "TOK_Assign",
-    [TOK_Equality]          = "TOK_Equality",
-    [TOK_Inequality]        = "TOK_Inequality",
-    [TOK_Less]              = "TOK_Less",
-    [TOK_Greater]           = "TOK_Greater",
-    [TOK_LessEq]            = "TOK_LessEq",
-    [TOK_GreaterEq]         = "TOK_GreaterEq",
-    [TOK_Plus]              = "TOK_Plus",
-    [TOK_Minus]             = "TOK_Minus",
-    [TOK_Asterisk]          = "TOK_Asterisk",
-    [TOK_Slash]             = "TOK_Slash",
-    [TOK_PlusEq]            = "TOK_PlusEq",
-    [TOK_MinusEq]           = "TOK_MinusEq",
-    [TOK_AsteriskEq]        = "TOK_AsteriskEq",
-    [TOK_SlashEq]           = "TOK_SlashEq",
-    [TOK_Increment]         = "TOK_Increment",
-    [TOK_Decrement]         = "TOK_Decrement",
-    [TOK_ShiftLeft]         = "TOK_ShiftLeft",
-    [TOK_ShiftRight]        = "TOK_ShiftRight",
-    [TOK_ShiftLeftEq]       = "TOK_ShiftLeftEq",
-    [TOK_ShiftRightEq]      = "TOK_ShiftRightEq",
-    [TOK_AndAnd]            = "TOK_AndAnd",
-    [TOK_OrOr]              = "TOK_OrOr",
-    [TOK_Pound]             = "TOK_Pound",
-    [TOK_Unknown]           = "TOK_Unknown",
+static const char *SPLEXER_TOKENS_LITERAL[] = {
+    [TOK_ID] = "TOK_ID",
+    [TOK_IntLiteral] = "TOK_IntLiteral",
+    [TOK_FloatLiteral] = "TOK_FloatLiteral",
+    [TOK_DQStringLiteral] = "TOK_DQStringLiteral",
+    [TOK_SQStringLiteral] = "TOK_SQStringLiteral",
+    [TOK_LeftParen] = "TOK_LeftParen",
+    [TOK_RightParen] = "TOK_RightParen",
+    [TOK_LeftBraces] = "TOK_LeftBraces",
+    [TOK_RightBraces] = "TOK_RightBraces",
+    [TOK_Semicolon] = "TOK_Semicolon",
+    [TOK_Comma] = "TOK_Comma",
+    [TOK_Period] = "TOK_Period",
+    [TOK_Arrow] = "TOK_Arrow",
+    [TOK_Assign] = "TOK_Assign",
+    [TOK_Equality] = "TOK_Equality",
+    [TOK_Inequality] = "TOK_Inequality",
+    [TOK_Less] = "TOK_Less",
+    [TOK_Greater] = "TOK_Greater",
+    [TOK_LessEq] = "TOK_LessEq",
+    [TOK_GreaterEq] = "TOK_GreaterEq",
+    [TOK_Plus] = "TOK_Plus",
+    [TOK_Minus] = "TOK_Minus",
+    [TOK_Asterisk] = "TOK_Asterisk",
+    [TOK_Slash] = "TOK_Slash",
+    [TOK_PlusEq] = "TOK_PlusEq",
+    [TOK_MinusEq] = "TOK_MinusEq",
+    [TOK_AsteriskEq] = "TOK_AsteriskEq",
+    [TOK_SlashEq] = "TOK_SlashEq",
+    [TOK_Increment] = "TOK_Increment",
+    [TOK_Decrement] = "TOK_Decrement",
+    [TOK_ShiftLeft] = "TOK_ShiftLeft",
+    [TOK_ShiftRight] = "TOK_ShiftRight",
+    [TOK_ShiftLeftEq] = "TOK_ShiftLeftEq",
+    [TOK_ShiftRightEq] = "TOK_ShiftRightEq",
+    [TOK_AndAnd] = "TOK_AndAnd",
+    [TOK_OrOr] = "TOK_OrOr",
+    [TOK_Pound] = "TOK_Pound",
+    [TOK_Unknown] = "TOK_Unknown",
 };
 
 typedef struct {
@@ -157,13 +157,16 @@ typedef enum {
     SPLEXER_EOF = 2,
 } Sp_Lexer_Return_Code;
 
+typedef enum {
+    SPLEXER_COMMENT_IGNORE,
+    SPLEXER_COMMENT_REJECT,
+} Sp_Lexer_Comment_Policy;
+
 typedef struct {
-    uint8_t c_line_comments;
-    uint8_t c_block_comments;
-    uint8_t lua_line_comments;
-    uint8_t pound_line_comments;
-    uint8_t lumped_unknown_ops;
-} Sp_Lexer_Opts;
+    Sp_String_View start_pattern;
+    Sp_String_View end_pattern;
+    Sp_Lexer_Comment_Policy policy;
+} Sp_Lexer_Comment_Rule;
 
 typedef struct {
     Sp_String_Builder file;
@@ -177,7 +180,7 @@ typedef struct {
     Sp_Dynamic_Array(Sp_Lexer_Token) tokens;
     Sp_Lexer_State state;
 
-    Sp_Lexer_Opts opts;
+    Sp_Dynamic_Array(Sp_Lexer_Comment_Rule) comment_rules;
 } Sp_Lexer;
 
 /*
@@ -188,7 +191,11 @@ SPExtern bool splexer_char_is_valid_id(char c);
 /*
  * Initializes an instance of Sp_Lexer. Returns 1 if splexer is NULL or path is invalid, and 0 otherwise.
  */
-SPExtern int splexer_init(Sp_Lexer *splexer, const char *path, const Sp_Lexer_Opts opts);
+SPExtern int splexer_init(Sp_Lexer *splexer, const char *path);
+/*
+ * Registers an `Sp_Lexer_Comment_Rule` with an instance of `Sp_Lexer`.
+ */
+SPExtern int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule *rule);
 
 /* Evaluates whether a given character `c` could be appended to the current working token.
  *
