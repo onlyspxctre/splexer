@@ -100,7 +100,7 @@ int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule
     return 0;
 }
 
-int splexer_token_append(Sp_Lexer *splexer, const char *c) {
+Sp_Lexer_Append_Code splexer_token_append(Sp_Lexer *splexer, const char *c) {
     if (!c) return 0;
 
     if (splexer->tok.sv.count > 0 && (*c == '\n' || *c == ';')) {
@@ -153,12 +153,18 @@ int splexer_token_append(Sp_Lexer *splexer, const char *c) {
             // }
 
             // ending the string literal
-            if (splexer->tok.type == TOK_DQStringLiteral && *c == '\"' && splexer->tok.sv.ptr[splexer->tok.sv.count - 1] != '\\') {
-                return 2;
+            if ((splexer->tok.type == TOK_DQStringLiteral && *c == '\"') || (splexer->tok.type == TOK_SQStringLiteral && *c == '\'')) {
+                if (!splexer->tok.sv.ptr) {
+                    splexer->tok.sv.ptr = c;
+                    splexer->tok.sv.count = 0;
+                    return 2;
+                }
+
+                if (splexer->tok.sv.ptr[splexer->tok.sv.count - 1] != '\\') {
+                    return 2;
+                }
             }
-            if (splexer->tok.type == TOK_SQStringLiteral && *c == '\'' && splexer->tok.sv.ptr[splexer->tok.sv.count - 1] != '\\') {
-                return 2;
-            }
+
             break;
         case TOK_Period:
             if (isdigit(*c) || tolower(*c) == 'f' || tolower(*c) == 'l') {

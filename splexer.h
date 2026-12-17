@@ -197,12 +197,17 @@ SPExtern int splexer_init(Sp_Lexer *splexer, const char *path);
  */
 SPExtern int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule *rule);
 
+typedef enum {
+    SPLEXER_APPEND_REJECT = 0,
+    SPLEXER_APPEND_CONTINUE = 1,
+    SPLEXER_APPEND_CONSUME = 2,
+} Sp_Lexer_Append_Code;
 /* Evaluates whether a given character `c` could be appended to the current working token.
  *
  * Returns 1 if the given character was appended, or 2 if the given character was consumed.
  * If the given character cannot be inserted nor was consumed, this function returns 0.
  * */
-SPExtern int splexer_token_append(Sp_Lexer *splexer, const char *c);
+SPExtern Sp_Lexer_Append_Code splexer_token_append(Sp_Lexer *splexer, const char *c);
 
 SPExtern Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Token *token);
 
