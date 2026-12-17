@@ -347,6 +347,11 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
         return SPLEXER_ERROR;
     }
 
+    // Unterminated string literal.
+    if (splexer->tok.type == SPLEXER_TOK_SQStringLiteral || splexer->tok.type == SPLEXER_TOK_DQStringLiteral) {
+        return SPLEXER_ERROR;
+    }
+
     if (!splexer->tok.sv.ptr) {
         goto done;
     }
