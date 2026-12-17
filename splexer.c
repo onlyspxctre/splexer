@@ -100,6 +100,15 @@ int splexer_comment_rule_register(Splexer *splexer, const Splexer_Comment_Rule *
     return 0;
 }
 
+static inline Splexer_Append_Code splexer_token_extend(Splexer *splexer, const char *c) {
+    if (!splexer->tok.sv.ptr) {
+        splexer->tok.sv.ptr = c;
+    }
+
+    ++splexer->tok.sv.count; // if (!splexer->tok.sv.ptr) assert(splexer->tok.sv.count);
+    return SPLEXER_APPEND_CONTINUE;
+}
+
 Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
     if (!c) return SPLEXER_APPEND_REJECT;
 
@@ -185,8 +194,6 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                     case '\'':
                         splexer->tok.type = SPLEXER_TOK_SQStringLiteral;
                         return SPLEXER_APPEND_CONSUME;
-                    default:
-                        break;
                 }
                 if (splexer_char_is_valid_id(*c)) {
                     splexer->tok.type = SPLEXER_TOK_ID;
@@ -204,13 +211,9 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             if (splexer_char_is_valid_id(*c)) {
                 return SPLEXER_APPEND_REJECT;
             }
-            if (!splexer->tok.sv.ptr) {
-                splexer->tok.sv.ptr = c;
-                splexer->tok.sv.count = 1;
 
-            } else {
-                ++splexer->tok.sv.count;
-            }
+            splexer_token_extend(splexer, c);
+
             sp_ht_node_t(&splexer->tok_table) *query = NULL;
             sp_ht_get(&splexer->tok_table, splexer->tok.sv, &query);
             if (query) {
@@ -219,14 +222,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             return SPLEXER_APPEND_CONTINUE;
     }
 
-    if (!splexer->tok.sv.ptr) {
-        splexer->tok.sv.ptr = c;
-        splexer->tok.sv.count = 1;
-
-    } else {
-        ++splexer->tok.sv.count;
-    }
-    return SPLEXER_APPEND_CONTINUE;
+    return splexer_token_extend(splexer, c);
 }
 
 void splexer_token_clear(Splexer *splexer) {
