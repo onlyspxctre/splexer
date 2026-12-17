@@ -39,13 +39,13 @@ int splexer_init(Splexer *splexer, const char *path) {
         return 1;
     }
 
-    for (Splexer_Tokens i = 0; i < TOK_Unknown; ++i) {
+    for (Splexer_Tokens i = 0; i < SPLEXER_TOK_Unknown; ++i) {
         switch (i) {
-            case TOK_ID:
-            case TOK_IntLiteral:
-            case TOK_FloatLiteral:
-            case TOK_DQStringLiteral:
-            case TOK_SQStringLiteral:
+            case SPLEXER_TOK_ID:
+            case SPLEXER_TOK_IntLiteral:
+            case SPLEXER_TOK_FloatLiteral:
+            case SPLEXER_TOK_DQStringLiteral:
+            case SPLEXER_TOK_SQStringLiteral:
                 break;
             default:
                 if (!SPLEXER_TOKEN_REGISTRY[i]) {
@@ -107,12 +107,12 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
         return 0;
     }
     switch (splexer->tok.type) {
-        case TOK_ID:
+        case SPLEXER_TOK_ID:
             if (!splexer_char_is_valid_id(*c)) {
                 return 0;
             }
             break;
-        case TOK_IntLiteral:
+        case SPLEXER_TOK_IntLiteral:
             if ((splexer->tok.int_lit.suffixes.count > 0 && isalnum(*c)) || isalpha(*c)) {
                 if (!splexer->tok.int_lit.suffixes.ptr) {
                     splexer->tok.int_lit.suffixes.ptr = c;
@@ -124,11 +124,11 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             } else if (isdigit(*c)) {
                 break;
             } else if (*c == '.') {
-                splexer->tok.type = TOK_FloatLiteral;
+                splexer->tok.type = SPLEXER_TOK_FloatLiteral;
                 break;
             }
             return 0;
-        case TOK_FloatLiteral:
+        case SPLEXER_TOK_FloatLiteral:
             if ((splexer->tok.float_lit.suffixes.count > 0 && isalnum(*c)) || isalpha(*c)) {
                 if (!splexer->tok.float_lit.suffixes.ptr) {
                     splexer->tok.float_lit.suffixes.ptr = c;
@@ -141,8 +141,8 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 break;
             }
             return 0;
-        case TOK_DQStringLiteral:
-        case TOK_SQStringLiteral:
+        case SPLEXER_TOK_DQStringLiteral:
+        case SPLEXER_TOK_SQStringLiteral:
             // TODO: reimplement escape codes support with string view
             // if (splexer->tok.str.ptr[splexer->tok.str.count - 1] == '\\') {
             //     char escaped;
@@ -153,7 +153,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             // }
 
             // ending the string literal
-            if ((splexer->tok.type == TOK_DQStringLiteral && *c == '\"') || (splexer->tok.type == TOK_SQStringLiteral && *c == '\'')) {
+            if ((splexer->tok.type == SPLEXER_TOK_DQStringLiteral && *c == '\"') || (splexer->tok.type == SPLEXER_TOK_SQStringLiteral && *c == '\'')) {
                 if (!splexer->tok.sv.ptr) {
                     splexer->tok.sv.ptr = c;
                     splexer->tok.sv.count = 0;
@@ -166,30 +166,30 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             }
 
             break;
-        case TOK_Period:
+        case SPLEXER_TOK_Period:
             if (isdigit(*c) || tolower(*c) == 'f' || tolower(*c) == 'l') {
-                splexer->tok.type = TOK_FloatLiteral;
+                splexer->tok.type = SPLEXER_TOK_FloatLiteral;
                 break;
             }
             goto def; // we go to default generic operator handling
-        case TOK_Unknown:
+        case SPLEXER_TOK_Unknown:
             if (splexer->tok.sv.count == 0) {
                 if (isdigit(*c)) {
-                    splexer->tok.type = TOK_IntLiteral;
+                    splexer->tok.type = SPLEXER_TOK_IntLiteral;
                     break;
                 }
                 switch (*c) {
                     case '\"':
-                        splexer->tok.type = TOK_DQStringLiteral;
+                        splexer->tok.type = SPLEXER_TOK_DQStringLiteral;
                         return 2; // consume the quote
                     case '\'':
-                        splexer->tok.type = TOK_SQStringLiteral;
+                        splexer->tok.type = SPLEXER_TOK_SQStringLiteral;
                         return 2;
                     default:
                         break;
                 }
                 if (splexer_char_is_valid_id(*c)) {
-                    splexer->tok.type = TOK_ID;
+                    splexer->tok.type = SPLEXER_TOK_ID;
                     break;
                 }
             } else {
@@ -231,7 +231,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
 
 void splexer_token_clear(Splexer *splexer) {
     splexer->tok = (Splexer_Token) {
-        .type = TOK_Unknown,
+        .type = SPLEXER_TOK_Unknown,
         .sv = {0},
     };
 }
@@ -355,21 +355,21 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
 
 lex:
     switch (splexer->tok.type) {
-        case TOK_Unknown:
-        case TOK_ID:
-        case TOK_DQStringLiteral:
-        case TOK_SQStringLiteral:
+        case SPLEXER_TOK_Unknown:
+        case SPLEXER_TOK_ID:
+        case SPLEXER_TOK_DQStringLiteral:
+        case SPLEXER_TOK_SQStringLiteral:
             sp_da_push(&splexer->tokens, splexer->tok);
             goto done;
-            // token.type = TOK_ID;
+            // token.type = SPLEXER_TOK_ID;
             // sp_sb_appendf(&token.sb, "%s", splexer->tok.sb.data);
             // sp_da_push(&splexer->tokens, token);
             // goto done;
-        case TOK_IntLiteral:
+        case SPLEXER_TOK_IntLiteral:
             splexer->tok.int_lit.value = strtol(splexer->tok.sv.ptr, NULL, 10);
             sp_da_push(&splexer->tokens, splexer->tok);
             goto done;
-        case TOK_FloatLiteral:
+        case SPLEXER_TOK_FloatLiteral:
             splexer->tok.float_lit.value = strtof(splexer->tok.sv.ptr, NULL);
             sp_da_push(&splexer->tokens, splexer->tok);
             goto done;
