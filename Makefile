@@ -11,7 +11,7 @@ export LDFLAGS := -fuse-ld=lld
 EXAMPLEDIR := ./examples
 EXAMPLES := assembler
 
-SPTL_VERSION := c7814fe
+SPTL_VERSION := e78d8c2
 SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
 .PHONY: all clean $(EXAMPLES)

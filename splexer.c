@@ -79,10 +79,21 @@ int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule
         return 1;
     }
 
-    // TODO: add a check for preventing registration of duplicate comment openers
-
     if (rule->start_pattern.count == 0) {
         return 1;
+    }
+
+    for (size_t i = 0; i < splexer->comment_rules.count; ++i) {
+        Sp_Lexer_Comment_Rule *curr = &splexer->comment_rules.data[i];
+
+        if (sp_sv_eq(&curr->start_pattern, &rule->start_pattern)) {
+            return 1; // duplicate protection
+        }
+
+        if (curr->start_pattern.count < rule->start_pattern.count) {
+            sp_da_insert(&splexer->comment_rules, *rule, i);
+            return 0;
+        }
     }
 
     sp_da_push(&splexer->comment_rules, *rule);
@@ -261,7 +272,6 @@ Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
                 }
 
                 // Comments
-                // TODO: longest matching operator should be matched first
                 for (size_t i = 0; i < splexer->comment_rules.count; ++i) {
                     if (splexer->comment_rules.data[i].start_pattern.count > splexer->file.count - splexer->file_idx) {
                         continue;

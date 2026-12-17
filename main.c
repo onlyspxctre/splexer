@@ -6,7 +6,7 @@ int main(int argc, char **argv) {
 
     Sp_Lexer splexer = {0};
 
-    splexer_init(&splexer, "hello.c", (Sp_Lexer_Opts) {.c_line_comments = 1, .c_block_comments = 1});
+    splexer_init(&splexer, "hello.c");
 
     // Sp_String_Builder parsed = {0};
 
