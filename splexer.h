@@ -45,7 +45,7 @@ typedef enum {
     TOK_OrOr,
     TOK_Pound,
     TOK_Unknown,
-} Sp_Lexer_Tokens;
+} Splexer_Tokens;
 
 static const char *SPLEXER_TOKEN_REGISTRY[] = {
     [TOK_LeftParen] = "(",
@@ -124,7 +124,7 @@ static const char *SPLEXER_TOKENS_LITERAL[] = {
 };
 
 typedef struct {
-    Sp_Lexer_Tokens type;
+    Splexer_Tokens type;
     Sp_String_View sv;
     union {
         struct {
@@ -136,12 +136,12 @@ typedef struct {
             Sp_String_View suffixes;
         } float_lit;
     };
-} Sp_Lexer_Token;
+} Splexer_Token;
 
 typedef struct {
     size_t line;
     size_t col;
-} Sp_Lexer_Token_Line;
+} Splexer_Token_Line;
 
 typedef enum {
     SPLEXER_STATE_IDLE,
@@ -149,39 +149,39 @@ typedef enum {
     SPLEXER_STATE_COMMENT,
     SPLEXER_STATE_MULTICOMMENT,
     SPLEXER_STATE_TERMINATE,
-} Sp_Lexer_State;
+} Splexer_State;
 
 typedef enum {
     SPLEXER_OK = 0,
     SPLEXER_ERROR = 1,
     SPLEXER_EOF = 2,
-} Sp_Lexer_Return_Code;
+} Splexer_Return_Code;
 
 typedef enum {
     SPLEXER_COMMENT_IGNORE,
     SPLEXER_COMMENT_REJECT,
-} Sp_Lexer_Comment_Policy;
+} Splexer_Comment_Policy;
 
 typedef struct {
     Sp_String_View start_pattern;
     Sp_String_View end_pattern;
-    Sp_Lexer_Comment_Policy policy;
-} Sp_Lexer_Comment_Rule;
+    Splexer_Comment_Policy policy;
+} Splexer_Comment_Rule;
 
 typedef struct {
     Sp_String_Builder file;
     size_t file_idx;
     Sp_Dynamic_Array(size_t) eols;
 
-    Sp_Hash_Table(Sp_String_View, Sp_Lexer_Tokens) tok_table;
+    Sp_Hash_Table(Sp_String_View, Splexer_Tokens) tok_table;
 
-    Sp_Lexer_Token tok;
+    Splexer_Token tok;
 
-    Sp_Dynamic_Array(Sp_Lexer_Token) tokens;
-    Sp_Lexer_State state;
+    Sp_Dynamic_Array(Splexer_Token) tokens;
+    Splexer_State state;
 
-    Sp_Dynamic_Array(Sp_Lexer_Comment_Rule) comment_rules;
-} Sp_Lexer;
+    Sp_Dynamic_Array(Splexer_Comment_Rule) comment_rules;
+} Splexer;
 
 /*
  * Returns 1 (true) if `c` is a valid character in an identifier, and 0 (false) if not.
@@ -189,31 +189,31 @@ typedef struct {
 SPExtern bool splexer_char_is_valid_id(char c);
 
 /*
- * Initializes an instance of Sp_Lexer. Returns 1 if splexer is NULL or path is invalid, and 0 otherwise.
+ * Initializes an instance of Splexer. Returns 1 if splexer is NULL or path is invalid, and 0 otherwise.
  */
-SPExtern int splexer_init(Sp_Lexer *splexer, const char *path);
+SPExtern int splexer_init(Splexer *splexer, const char *path);
 /*
- * Registers an `Sp_Lexer_Comment_Rule` with an instance of `Sp_Lexer`.
+ * Registers an `Splexer_Comment_Rule` with an instance of `Splexer`.
  */
-SPExtern int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule *rule);
+SPExtern int splexer_comment_rule_register(Splexer *splexer, const Splexer_Comment_Rule *rule);
 
 typedef enum {
     SPLEXER_APPEND_REJECT = 0,
     SPLEXER_APPEND_CONTINUE = 1,
     SPLEXER_APPEND_CONSUME = 2,
-} Sp_Lexer_Append_Code;
+} Splexer_Append_Code;
 /* Evaluates whether a given character `c` could be appended to the current working token.
  *
  * Returns 1 if the given character was appended, or 2 if the given character was consumed.
  * If the given character cannot be inserted nor was consumed, this function returns 0.
  * */
-SPExtern Sp_Lexer_Append_Code splexer_token_append(Sp_Lexer *splexer, const char *c);
+SPExtern Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c);
 
-SPExtern Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Token *token);
+SPExtern Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token *token);
 
-SPExtern void splexer_token_clear(Sp_Lexer *splexer);
+SPExtern void splexer_token_clear(Splexer *splexer);
 
-SPExtern Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer);
-SPExtern void splexer_destroy(Sp_Lexer *splexer);
+SPExtern Splexer_Return_Code splexer_tokenize(Splexer *splexer);
+SPExtern void splexer_destroy(Splexer *splexer);
 
 #endif

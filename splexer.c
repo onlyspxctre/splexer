@@ -29,7 +29,7 @@ static inline char splexer_char_interpret_escape(char escaped_char) {
     }
 }
 
-int splexer_init(Sp_Lexer *splexer, const char *path) {
+int splexer_init(Splexer *splexer, const char *path) {
     if (!splexer) {
         return 1;
     }
@@ -39,7 +39,7 @@ int splexer_init(Sp_Lexer *splexer, const char *path) {
         return 1;
     }
 
-    for (Sp_Lexer_Tokens i = 0; i < TOK_Unknown; ++i) {
+    for (Splexer_Tokens i = 0; i < TOK_Unknown; ++i) {
         switch (i) {
             case TOK_ID:
             case TOK_IntLiteral:
@@ -74,7 +74,7 @@ int splexer_init(Sp_Lexer *splexer, const char *path) {
     return 0;
 }
 
-int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule *rule) {
+int splexer_comment_rule_register(Splexer *splexer, const Splexer_Comment_Rule *rule) {
     if (!splexer || !rule) {
         return 1;
     }
@@ -84,7 +84,7 @@ int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule
     }
 
     for (size_t i = 0; i < splexer->comment_rules.count; ++i) {
-        Sp_Lexer_Comment_Rule *curr = &splexer->comment_rules.data[i];
+        Splexer_Comment_Rule *curr = &splexer->comment_rules.data[i];
 
         if (sp_sv_eq(&curr->start_pattern, &rule->start_pattern)) {
             return 1; // duplicate protection
@@ -100,7 +100,7 @@ int splexer_comment_rule_register(Sp_Lexer *splexer, const Sp_Lexer_Comment_Rule
     return 0;
 }
 
-Sp_Lexer_Append_Code splexer_token_append(Sp_Lexer *splexer, const char *c) {
+Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
     if (!c) return 0;
 
     if (splexer->tok.sv.count > 0 && (*c == '\n' || *c == ';')) {
@@ -229,26 +229,26 @@ Sp_Lexer_Append_Code splexer_token_append(Sp_Lexer *splexer, const char *c) {
     return 1;
 }
 
-void splexer_token_clear(Sp_Lexer *splexer) {
-    splexer->tok = (Sp_Lexer_Token) {
+void splexer_token_clear(Splexer *splexer) {
+    splexer->tok = (Splexer_Token) {
         .type = TOK_Unknown,
         .sv = {0},
     };
 }
 
 // TODO: replace with more efficient binary search later
-Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Token *token) {
+Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token *token) {
     if (!splexer || !token) {
-        return (Sp_Lexer_Token_Line) {
+        return (Splexer_Token_Line) {
             .line = SIZE_MAX,
             .col = SIZE_MAX};
     }
     if (token->sv.ptr < splexer->file.data || token->sv.ptr >= splexer->file.data + splexer->file.count) {
-        return (Sp_Lexer_Token_Line) {0};
+        return (Splexer_Token_Line) {0};
     }
     size_t token_start = (size_t) (token->sv.ptr - splexer->file.data);
 
-    Sp_Lexer_Token_Line data = {0};
+    Splexer_Token_Line data = {0};
     while (token_start > splexer->eols.data[data.line]) {
         ++data.line;
     }
@@ -264,11 +264,11 @@ Sp_Lexer_Token_Line splexer_token_get_line(Sp_Lexer *splexer, const Sp_Lexer_Tok
     return data;
 }
 
-Sp_Lexer_Return_Code splexer_tokenize(Sp_Lexer *splexer) {
+Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
     sp_ht_node_t(&splexer->tok_table) *tok_query = NULL;
     int tok_status;
 
-    Sp_Lexer_Comment_Rule *curr_rule = NULL;
+    Splexer_Comment_Rule *curr_rule = NULL;
 
     for (; splexer->file_idx < splexer->file.count; ++splexer->file_idx) {
         switch (splexer->state) {
@@ -398,7 +398,7 @@ done:
     return splexer->file_idx >= splexer->file.count ? SPLEXER_EOF : SPLEXER_OK;
 }
 
-void splexer_destroy(Sp_Lexer *splexer) {
+void splexer_destroy(Splexer *splexer) {
     sp_da_free(&splexer->file);
     sp_da_free(&splexer->eols);
 
