@@ -112,9 +112,10 @@ static inline Splexer_Append_Code splexer_token_extend(Splexer *splexer, const c
 Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
     if (!c) return SPLEXER_APPEND_REJECT;
 
-    if (splexer->tok.sv.count > 0 && (*c == '\n' || *c == ';')) {
+    if (splexer->tok.sv.count > 0 && *c == '\n') {
         return SPLEXER_APPEND_REJECT;
     }
+
     switch (splexer->tok.type) {
         case SPLEXER_TOK_ID:
             if (!splexer_char_is_valid_id(*c)) {
@@ -209,6 +210,9 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
         default:
         def:
             if (splexer_char_is_valid_id(*c)) {
+                return SPLEXER_APPEND_REJECT;
+            }
+            if (splexer->tok.sv.count > 0 && (*c == ';')) {
                 return SPLEXER_APPEND_REJECT;
             }
 
