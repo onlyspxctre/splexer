@@ -101,15 +101,15 @@ int splexer_comment_rule_register(Splexer *splexer, const Splexer_Comment_Rule *
 }
 
 Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
-    if (!c) return 0;
+    if (!c) return SPLEXER_APPEND_REJECT;
 
     if (splexer->tok.sv.count > 0 && (*c == '\n' || *c == ';')) {
-        return 0;
+        return SPLEXER_APPEND_REJECT;
     }
     switch (splexer->tok.type) {
         case SPLEXER_TOK_ID:
             if (!splexer_char_is_valid_id(*c)) {
-                return 0;
+                return SPLEXER_APPEND_REJECT;
             }
             break;
         case SPLEXER_TOK_IntLiteral:
@@ -120,14 +120,14 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 } else {
                     ++splexer->tok.int_lit.suffixes.count;
                 }
-                return 1;
+                return SPLEXER_APPEND_CONTINUE;
             } else if (isdigit(*c)) {
                 break;
             } else if (*c == '.') {
                 splexer->tok.type = SPLEXER_TOK_FloatLiteral;
                 break;
             }
-            return 0;
+            return SPLEXER_APPEND_REJECT;
         case SPLEXER_TOK_FloatLiteral:
             if ((splexer->tok.float_lit.suffixes.count > 0 && isalnum(*c)) || isalpha(*c)) {
                 if (!splexer->tok.float_lit.suffixes.ptr) {
@@ -136,11 +136,11 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 } else {
                     ++splexer->tok.float_lit.suffixes.count;
                 }
-                return 1;
+                return SPLEXER_APPEND_CONTINUE;
             } else if (isdigit(*c)) {
                 break;
             }
-            return 0;
+            return SPLEXER_APPEND_REJECT;
         case SPLEXER_TOK_DQStringLiteral:
         case SPLEXER_TOK_SQStringLiteral:
             // TODO: reimplement escape codes support with string view
@@ -148,7 +148,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             //     char escaped;
             //     if ((escaped = splexer_char_interpret_escape(*c))) {
             //         splexer->tok.str.ptr[splexer->tok.str.count - 1] = escaped;
-            //         return 1;
+            //         return SPLEXER_APPEND_CONTINUE;
             //     }
             // }
 
@@ -157,11 +157,11 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 if (!splexer->tok.sv.ptr) {
                     splexer->tok.sv.ptr = c;
                     splexer->tok.sv.count = 0;
-                    return 2;
+                    return SPLEXER_APPEND_CONSUME;
                 }
 
                 if (splexer->tok.sv.ptr[splexer->tok.sv.count - 1] != '\\') {
-                    return 2;
+                    return SPLEXER_APPEND_CONSUME;
                 }
             }
 
@@ -181,10 +181,10 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 switch (*c) {
                     case '\"':
                         splexer->tok.type = SPLEXER_TOK_DQStringLiteral;
-                        return 2; // consume the quote
+                        return SPLEXER_APPEND_CONSUME; // consume the quote
                     case '\'':
                         splexer->tok.type = SPLEXER_TOK_SQStringLiteral;
-                        return 2;
+                        return SPLEXER_APPEND_CONSUME;
                     default:
                         break;
                 }
@@ -195,14 +195,14 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             } else {
                 // TODO: getting rid of opts so we're just going to make every unknown tok granular for now
                 // In the future, we will be reintroducing the nongranular option.
-                return 0;
+                return SPLEXER_APPEND_REJECT;
             }
 
             goto def;
         default:
         def:
             if (splexer_char_is_valid_id(*c)) {
-                return 0;
+                return SPLEXER_APPEND_REJECT;
             }
             if (!splexer->tok.sv.ptr) {
                 splexer->tok.sv.ptr = c;
@@ -216,7 +216,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             if (query) {
                 splexer->tok.type = query->value;
             }
-            return 1;
+            return SPLEXER_APPEND_CONTINUE;
     }
 
     if (!splexer->tok.sv.ptr) {
@@ -226,7 +226,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
     } else {
         ++splexer->tok.sv.count;
     }
-    return 1;
+    return SPLEXER_APPEND_CONTINUE;
 }
 
 void splexer_token_clear(Splexer *splexer) {
@@ -266,7 +266,7 @@ Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token 
 
 Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
     sp_ht_node_t(&splexer->tok_table) *tok_query = NULL;
-    int tok_status;
+    Splexer_Append_Code tok_status;
 
     Splexer_Comment_Rule *curr_rule = NULL;
 
@@ -308,12 +308,10 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                 }
                 break;
             case SPLEXER_STATE_TOKENIZE:
-                // if token was not consumed or inserted, we begin lexing current token
-                if ((tok_status = splexer_token_append(splexer, splexer->file.data + splexer->file_idx)) != 1) {
-                    if (tok_status == 2) ++splexer->file_idx;
-                    goto lex;
-                }
-                break;
+                tok_status = splexer_token_append(splexer, splexer->file.data + splexer->file_idx);
+                if (tok_status == SPLEXER_APPEND_CONTINUE) break;
+                if (tok_status == SPLEXER_APPEND_CONSUME) ++splexer->file_idx;
+                goto lex;
             case SPLEXER_STATE_COMMENT:
                 if (splexer->file.data[splexer->file_idx] != '\n') {
                     continue;

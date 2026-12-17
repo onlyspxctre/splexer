@@ -202,11 +202,14 @@ typedef enum {
     SPLEXER_APPEND_CONTINUE = 1,
     SPLEXER_APPEND_CONSUME = 2,
 } Splexer_Append_Code;
-/* Evaluates whether a given character `c` could be appended to the current working token.
+
+/* Evaluates whether a given character `c` could be appended to the current working token in `Splexer`.
  *
- * Returns 1 if the given character was appended, or 2 if the given character was consumed.
- * If the given character cannot be inserted nor was consumed, this function returns 0.
- * */
+ * Return Codes:
+ * SPLEXER_APPEND_REJECT leaves the character for the next token.
+ * SPLEXER_APPEND_CONTINUE extends the current token.
+ * SPLEXER_APPEND_CONSUME consumes a delimiter without adding it to the token text.
+ */
 SPExtern Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c);
 
 SPExtern Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token *token);
