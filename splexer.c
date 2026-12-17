@@ -112,10 +112,6 @@ static inline Splexer_Append_Code splexer_token_extend(Splexer *splexer, const c
 Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
     if (!c) return SPLEXER_APPEND_REJECT;
 
-    if (splexer->tok.sv.count > 0 && *c == '\n') {
-        return SPLEXER_APPEND_REJECT;
-    }
-
     switch (splexer->tok.type) {
         case SPLEXER_TOK_ID:
             if (!splexer_char_is_valid_id(*c)) {
@@ -163,6 +159,10 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             // }
 
             // ending the string literal
+            if (*c == '\n') {
+                return SPLEXER_APPEND_ERROR;
+            }
+
             if ((splexer->tok.type == SPLEXER_TOK_DQStringLiteral && *c == '\"') || (splexer->tok.type == SPLEXER_TOK_SQStringLiteral && *c == '\'')) {
                 if (!splexer->tok.sv.ptr) {
                     splexer->tok.sv.ptr = c;
@@ -212,7 +212,7 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             if (splexer_char_is_valid_id(*c)) {
                 return SPLEXER_APPEND_REJECT;
             }
-            if (splexer->tok.sv.count > 0 && (*c == ';')) {
+            if (splexer->tok.sv.count > 0 && (*c == ';' || *c == '\n')) {
                 return SPLEXER_APPEND_REJECT;
             }
 
@@ -304,14 +304,25 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
 
                 if (!curr_rule) {
                     splexer->state = SPLEXER_STATE_TOKENIZE;
-                    splexer_token_append(splexer, splexer->file.data + splexer->file_idx);
+                    if (splexer_token_append(splexer, splexer->file.data + splexer->file_idx) == SPLEXER_APPEND_ERROR) {
+                        return SPLEXER_ERROR;
+                    }
                 }
                 break;
             case SPLEXER_STATE_TOKENIZE:
                 tok_status = splexer_token_append(splexer, splexer->file.data + splexer->file_idx);
-                if (tok_status == SPLEXER_APPEND_CONTINUE) break;
-                if (tok_status == SPLEXER_APPEND_CONSUME) ++splexer->file_idx;
-                goto lex;
+                switch (tok_status) {
+                    case SPLEXER_APPEND_REJECT:
+                        goto lex;
+                    case SPLEXER_APPEND_CONTINUE:
+                        break;
+                    case SPLEXER_APPEND_CONSUME:
+                        ++splexer->file_idx;
+                        goto lex;
+                    case SPLEXER_APPEND_ERROR:
+                        return SPLEXER_ERROR;
+                }
+                break;
             case SPLEXER_STATE_COMMENT:
                 if (splexer->file.data[splexer->file_idx] != '\n') {
                     continue;

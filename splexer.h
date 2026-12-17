@@ -201,6 +201,7 @@ typedef enum {
     SPLEXER_APPEND_REJECT = 0,
     SPLEXER_APPEND_CONTINUE = 1,
     SPLEXER_APPEND_CONSUME = 2,
+    SPLEXER_APPEND_ERROR = 3,
 } Splexer_Append_Code;
 
 /* Evaluates whether a given character `c` could be appended to the current working token in `Splexer`.
@@ -209,6 +210,7 @@ typedef enum {
  * SPLEXER_APPEND_REJECT leaves the character for the next token.
  * SPLEXER_APPEND_CONTINUE extends the current token.
  * SPLEXER_APPEND_CONSUME consumes a delimiter without adding it to the token text.
+ * SPLEXER_APPEND_ERROR indicates the current character is invalid in the scope of the current token.
  */
 SPExtern Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c);
 
