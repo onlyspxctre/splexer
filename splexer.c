@@ -9,26 +9,6 @@ bool splexer_char_is_valid_id(char c) {
     return false;
 }
 
-/* Takes an escaped character and returns its escaped equivalent, if available.
- *
- * If the escaped character is invalid, this function returns 0. */
-static inline char splexer_char_interpret_escape(char escaped_char) {
-    switch (escaped_char) {
-        case 'n': return '\n';  // Newline
-        case 't': return '\t';  // Horizontal tab
-        case 'r': return '\r';  // Carriage return
-        case 'b': return '\b';  // Backspace
-        case 'a': return '\a';  // Alert/Bell
-        case 'f': return '\f';  // Form feed
-        case 'v': return '\v';  // Vertical tab
-        case '\\': return '\\'; // Literal backslash
-        case '\'': return '\''; // Single quote
-        case '\"': return '\"'; // Double quote
-        case '?': return '\?';  // Question mark
-        default: return 0;
-    }
-}
-
 int splexer_init(Splexer *splexer, const char *path) {
     if (!splexer) {
         return 1;
@@ -149,15 +129,6 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             return SPLEXER_APPEND_REJECT;
         case SPLEXER_TOK_DQStringLiteral:
         case SPLEXER_TOK_SQStringLiteral:
-            // TODO: reimplement escape codes support with string view
-            // if (splexer->tok.str.ptr[splexer->tok.str.count - 1] == '\\') {
-            //     char escaped;
-            //     if ((escaped = splexer_char_interpret_escape(*c))) {
-            //         splexer->tok.str.ptr[splexer->tok.str.count - 1] = escaped;
-            //         return SPLEXER_APPEND_CONTINUE;
-            //     }
-            // }
-
             // ending the string literal
             if (*c == '\n') {
                 return SPLEXER_APPEND_ERROR;
@@ -170,7 +141,15 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                     return SPLEXER_APPEND_CONSUME;
                 }
 
-                if (splexer->tok.sv.ptr[splexer->tok.sv.count - 1] != '\\') {
+                size_t backslashes = 0;
+                for (; backslashes < splexer->tok.sv.count; ++backslashes) {
+                    if (splexer->tok.sv.ptr[splexer->tok.sv.count - 1 - backslashes] != '\\') {
+                        break;
+                    }
+                }
+
+                if (!(backslashes & 1)) {
+                    // even number of backslashes
                     return SPLEXER_APPEND_CONSUME;
                 }
             }
