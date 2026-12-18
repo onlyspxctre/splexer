@@ -138,6 +138,17 @@ typedef struct {
     };
 } Splexer_Token;
 
+typedef struct Splexer_Token_Table_Entry {
+    Splexer_Tokens type;
+    Sp_String_View sv;
+    struct Splexer_Token_Table_Entry *next;
+} Splexer_Token_Table_Entry;
+
+typedef struct {
+    Sp_Arena arena;
+    Splexer_Token_Table_Entry *data[256];
+} Splexer_Token_Table;
+
 typedef struct {
     size_t line;
     size_t col;
@@ -173,7 +184,7 @@ typedef struct {
     size_t file_idx;
     Sp_Dynamic_Array(size_t) eols;
 
-    Sp_Hash_Table(Sp_String_View, Splexer_Tokens) tok_table;
+    Splexer_Token_Table tok_table;
 
     Splexer_Token tok;
 
@@ -219,6 +230,7 @@ SPExtern Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splex
 SPExtern void splexer_token_clear(Splexer *splexer);
 
 SPExtern Splexer_Return_Code splexer_tokenize(Splexer *splexer);
+
 SPExtern void splexer_destroy(Splexer *splexer);
 
 #endif

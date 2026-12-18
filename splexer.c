@@ -9,6 +9,49 @@ bool splexer_char_is_valid_id(char c) {
     return false;
 }
 
+static inline int splexer_token_lookup(Splexer *splexer, Sp_String_View sv, Splexer_Tokens *output) {
+    if (!splexer || !sv.ptr) {
+        return -1;
+    }
+
+    const Splexer_Token_Table_Entry *entry = splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+    while (entry) {
+        if (sp_sv_eq(&entry->sv, &sv)) {
+            if (output) {
+                *output = entry->type;
+            }
+            return (int) sv.count;
+        }
+
+        entry = entry->next;
+    }
+
+    return 0;
+}
+
+static inline int splexer_token_match(Splexer *splexer, Sp_String_View sv, Splexer_Tokens *output) {
+    if (!splexer || !sv.ptr) {
+        return -1;
+    }
+
+    const Splexer_Token_Table_Entry *entry = splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+    while (entry) {
+        if (entry->sv.count < sv.count) {
+            sv.count = entry->sv.count;
+        }
+        if (sp_sv_eq(&entry->sv, &sv)) {
+            if (output) {
+                *output = entry->type;
+            }
+            return (int) sv.count;
+        }
+
+        entry = entry->next;
+    }
+
+    return 0;
+}
+
 int splexer_init(Splexer *splexer, const char *path) {
     if (!splexer) {
         return 1;
@@ -18,6 +61,8 @@ int splexer_init(Splexer *splexer, const char *path) {
     if (!f) {
         return 1;
     }
+
+    sp_arena_init(&splexer->tok_table.arena, 1024 * 1024);
 
     for (Splexer_Tokens i = 0; i < SPLEXER_TOK_Unknown; ++i) {
         switch (i) {
@@ -32,7 +77,33 @@ int splexer_init(Splexer *splexer, const char *path) {
                     sp_log(SP_WARNING, "No matching token found in kw_table! Skipping...");
                     continue;
                 }
-                sp_ht_insert(&splexer->tok_table, sp_cstr_slice(SPLEXER_TOKEN_REGISTRY[i]), i);
+
+                const Sp_String_View sv = sp_cstr_slice(SPLEXER_TOKEN_REGISTRY[i]);
+                Splexer_Token_Table_Entry **bucket = &splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+
+                while (*bucket && (*bucket)->sv.count >= sv.count) {
+                    if (sp_sv_eq(&sv, &(*bucket)->sv)) {
+                        sp_log(SP_ERROR, "splexer_init() attempted to register two duplicate tokens!");
+                        sp_arena_destroy(&splexer->tok_table.arena);
+                        fclose(f);
+                        return 1;
+                    }
+                    bucket = &(*bucket)->next;
+                }
+
+                Splexer_Token_Table_Entry *entry = sp_arena_new(&splexer->tok_table.arena, Splexer_Token_Table_Entry);
+                if (!entry) {
+                    sp_log(SP_ERROR, "splexer_init() Sp_Arena unable to allocate token table entry");
+                    sp_arena_destroy(&splexer->tok_table.arena);
+                    fclose(f);
+                    return 1;
+                }
+
+                entry->type = i;
+                entry->sv = sv;
+                entry->next = (*bucket);
+                (*bucket) = entry;
+
                 break;
         }
     }
@@ -155,12 +226,6 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
             }
 
             break;
-        case SPLEXER_TOK_Period:
-            if (isdigit(*c) || tolower(*c) == 'f' || tolower(*c) == 'l') {
-                splexer->tok.type = SPLEXER_TOK_FloatLiteral;
-                break;
-            }
-            goto def; // we go to default generic operator handling
         case SPLEXER_TOK_Unknown:
             if (splexer->tok.sv.count == 0) {
                 if (isdigit(*c)) {
@@ -170,10 +235,10 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 switch (*c) {
                     case '\"':
                         splexer->tok.type = SPLEXER_TOK_DQStringLiteral;
-                        return SPLEXER_APPEND_CONSUME; // consume the quote
+                        return SPLEXER_APPEND_CONTINUE;
                     case '\'':
                         splexer->tok.type = SPLEXER_TOK_SQStringLiteral;
-                        return SPLEXER_APPEND_CONSUME;
+                        return SPLEXER_APPEND_CONTINUE;
                 }
                 if (splexer_char_is_valid_id(*c)) {
                     splexer->tok.type = SPLEXER_TOK_ID;
@@ -185,24 +250,9 @@ Splexer_Append_Code splexer_token_append(Splexer *splexer, const char *c) {
                 return SPLEXER_APPEND_REJECT;
             }
 
-            goto def;
+            break;
         default:
-        def:
-            if (splexer_char_is_valid_id(*c)) {
-                return SPLEXER_APPEND_REJECT;
-            }
-            if (splexer->tok.sv.count > 0 && (*c == ';' || *c == '\n')) {
-                return SPLEXER_APPEND_REJECT;
-            }
-
-            splexer_token_extend(splexer, c);
-
-            sp_ht_node_t(&splexer->tok_table) *query = NULL;
-            sp_ht_get(&splexer->tok_table, splexer->tok.sv, &query);
-            if (query) {
-                splexer->tok.type = query->value;
-            }
-            return SPLEXER_APPEND_CONTINUE;
+            return SPLEXER_APPEND_REJECT;
     }
 
     return splexer_token_extend(splexer, c);
@@ -244,15 +294,15 @@ Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token 
 }
 
 Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
-    sp_ht_node_t(&splexer->tok_table) *tok_query = NULL;
     Splexer_Append_Code tok_status;
 
     Splexer_Comment_Rule *curr_rule = NULL;
 
-    for (; splexer->file_idx < splexer->file.count; ++splexer->file_idx) {
+    for (; splexer->file_idx < splexer->file.count;) {
         switch (splexer->state) {
             case SPLEXER_STATE_IDLE:
                 if (isspace(splexer->file.data[splexer->file_idx])) {
+                    ++splexer->file_idx;
                     continue;
                 }
 
@@ -277,14 +327,43 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
 
                     splexer->state = !splexer->comment_rules.data[i].end_pattern.count ? SPLEXER_STATE_COMMENT : SPLEXER_STATE_MULTICOMMENT;
                     curr_rule = &splexer->comment_rules.data[i];
-                    splexer->file_idx += curr_rule->start_pattern.count - 1; // for loop increments 1
+                    splexer->file_idx += curr_rule->start_pattern.count;
                     break;
                 }
 
                 if (!curr_rule) {
-                    splexer->state = SPLEXER_STATE_TOKENIZE;
-                    if (splexer_token_append(splexer, splexer->file.data + splexer->file_idx) == SPLEXER_APPEND_ERROR) {
-                        return SPLEXER_ERROR;
+                    // dispatch to floating point decimals
+                    if (splexer->file.count - splexer->file_idx >= 2 && *(splexer->file.data + splexer->file_idx) == '.' && isdigit(*(splexer->file.data + splexer->file_idx + 1))) {
+                        splexer->tok.sv = (Sp_String_View) {
+                            .ptr = splexer->file.data + splexer->file_idx,
+                            .count = 2,
+                        };
+                        splexer->file_idx += splexer->tok.sv.count;
+
+                        splexer->tok.type = SPLEXER_TOK_FloatLiteral;
+                        splexer->state = SPLEXER_STATE_TOKENIZE;
+                        break;
+                    }
+
+                    Sp_String_View match = (Sp_String_View) {
+                        .ptr = splexer->file.data + splexer->file_idx,
+                        .count = splexer->file.count - splexer->file_idx,
+                    };
+                    Splexer_Tokens token_type;
+                    int matched = splexer_token_match(splexer,
+                                                      match,
+                                                      &token_type);
+
+                    if (matched > 0) {
+                        splexer->tok.sv = match;
+                        splexer->tok.sv.count = (size_t) matched;
+                        splexer->tok.type = token_type;
+
+                        splexer->file_idx += splexer->tok.sv.count;
+                        goto lex;
+                    } else {
+                        // fallback to tokenize
+                        splexer->state = SPLEXER_STATE_TOKENIZE;
                     }
                 }
                 break;
@@ -294,6 +373,7 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                     case SPLEXER_APPEND_REJECT:
                         goto lex;
                     case SPLEXER_APPEND_CONTINUE:
+                        ++splexer->file_idx;
                         break;
                     case SPLEXER_APPEND_CONSUME:
                         ++splexer->file_idx;
@@ -304,6 +384,7 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                 break;
             case SPLEXER_STATE_COMMENT:
                 if (splexer->file.data[splexer->file_idx] != '\n') {
+                    ++splexer->file_idx;
                     continue;
                 }
                 splexer->state = SPLEXER_STATE_IDLE;
@@ -311,6 +392,7 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                 break;
             case SPLEXER_STATE_MULTICOMMENT:
                 if (curr_rule->end_pattern.count > splexer->file.count - splexer->file_idx) {
+                    ++splexer->file_idx;
                     continue;
                 }
 
@@ -320,11 +402,12 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                 };
 
                 if (!sp_sv_eq(&file_sv, &curr_rule->end_pattern)) {
+                    ++splexer->file_idx;
                     continue;
                 }
 
                 splexer->state = SPLEXER_STATE_IDLE;
-                splexer->file_idx += curr_rule->end_pattern.count - 1; // for loop increments 1
+                splexer->file_idx += curr_rule->end_pattern.count;
                 curr_rule = NULL;
                 break;
             case SPLEXER_STATE_TERMINATE:
@@ -342,50 +425,22 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
         return SPLEXER_ERROR;
     }
 
-    if (!splexer->tok.sv.ptr) {
-        goto done;
-    }
-
 lex:
-    switch (splexer->tok.type) {
-        case SPLEXER_TOK_Unknown:
-        case SPLEXER_TOK_ID:
-        case SPLEXER_TOK_DQStringLiteral:
-        case SPLEXER_TOK_SQStringLiteral:
-            sp_da_push(&splexer->tokens, splexer->tok);
-            goto done;
-            // token.type = SPLEXER_TOK_ID;
-            // sp_sb_appendf(&token.sb, "%s", splexer->tok.sb.data);
-            // sp_da_push(&splexer->tokens, token);
-            // goto done;
-        case SPLEXER_TOK_IntLiteral:
-            splexer->tok.int_lit.value = strtol(splexer->tok.sv.ptr, NULL, 10);
-            sp_da_push(&splexer->tokens, splexer->tok);
-            goto done;
-        case SPLEXER_TOK_FloatLiteral:
-            splexer->tok.float_lit.value = strtof(splexer->tok.sv.ptr, NULL);
-            sp_da_push(&splexer->tokens, splexer->tok);
-            goto done;
-        default:
-            while (splexer->tok.sv.count) {
-                sp_ht_get(&splexer->tok_table, splexer->tok.sv, &tok_query);
-                if (tok_query) {
-                    sp_da_push(&splexer->tokens, splexer->tok);
-                    goto done;
-                } else {
-                    /* If the current token is NOT found, we pop one character off the end and attempt again */
-                    --splexer->tok.sv.count;
-                    --splexer->file_idx;
-                }
-            }
+    if (splexer->tok.sv.ptr) {
+        switch (splexer->tok.type) {
+            case SPLEXER_TOK_IntLiteral:
+                splexer->tok.int_lit.value = strtol(splexer->tok.sv.ptr, NULL, 10);
+                break;
+            case SPLEXER_TOK_FloatLiteral:
+                splexer->tok.float_lit.value = strtof(splexer->tok.sv.ptr, NULL);
+                break;
+            default:
+                break;
+        }
 
-            /* The operator does not exist */
-            sp_log(SP_ERROR, "splexer_tokenize could not find any matching operator! Terminating...");
-            splexer->state = SPLEXER_STATE_TERMINATE;
-            return SPLEXER_ERROR;
+        sp_da_push(&splexer->tokens, splexer->tok);
     }
 
-done:
     splexer_token_clear(splexer);
     splexer->state = splexer->file_idx >= splexer->file.count ? SPLEXER_STATE_TERMINATE : SPLEXER_STATE_IDLE;
     return splexer->file_idx >= splexer->file.count ? SPLEXER_EOF : SPLEXER_OK;
@@ -395,7 +450,7 @@ void splexer_destroy(Splexer *splexer) {
     sp_da_free(&splexer->file);
     sp_da_free(&splexer->eols);
 
-    sp_ht_free(&splexer->tok_table);
+    sp_arena_destroy(&splexer->tok_table.arena);
 
     sp_da_free(&splexer->tokens);
 
