@@ -137,14 +137,7 @@ typedef struct {
     Splexer_Token_Type type;
     Sp_String_View sv;
     union {
-        struct {
-            long value;
-            Sp_String_View suffixes;
-        } int_lit;
-        struct {
-            double value;
-            Sp_String_View suffixes;
-        } float_lit;
+        size_t suffix_count;
         Splexer_Operator_Type op_type;
     };
 } Splexer_Token;
@@ -191,8 +184,8 @@ typedef struct {
 } Splexer_Comment_Rule;
 
 typedef struct {
-    Sp_String_Builder file;
-    size_t file_idx;
+    Sp_String_View src_sv;
+    size_t src_offset;
     Sp_Dynamic_Array(size_t) eols;
 
     Splexer_Operator_Table op_table;
@@ -211,9 +204,9 @@ typedef struct {
 SPExtern bool splexer_char_is_valid_id(char c);
 
 /*
- * Initializes an instance of Splexer. Returns 1 if splexer is NULL or path is invalid, and 0 otherwise.
+ * Initializes an instance of Splexer. Returns 1 if splexer is NULL or provided source is invalid, and 0 otherwise.
  */
-SPExtern int splexer_init(Splexer *splexer, const char *path);
+SPExtern int splexer_init(Splexer *splexer, Sp_String_View src_sv);
 /*
  * Registers an `Splexer_Comment_Rule` with an instance of `Splexer`.
  */
