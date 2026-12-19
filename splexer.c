@@ -9,12 +9,12 @@ bool splexer_char_is_valid_id(char c) {
     return false;
 }
 
-static inline int splexer_token_lookup(Splexer *splexer, Sp_String_View sv, Splexer_Tokens *output) {
+static inline int splexer_token_lookup(Splexer *splexer, Sp_String_View sv, Splexer_Token_Type *output) {
     if (!splexer || !sv.ptr) {
         return -1;
     }
 
-    const Splexer_Token_Table_Entry *entry = splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+    const Splexer_Operator *entry = splexer->op_table.data[(unsigned char) sv.ptr[0]];
     while (entry) {
         if (sp_sv_eq(&entry->sv, &sv)) {
             if (output) {
@@ -29,12 +29,12 @@ static inline int splexer_token_lookup(Splexer *splexer, Sp_String_View sv, Sple
     return 0;
 }
 
-static inline int splexer_token_match(Splexer *splexer, Sp_String_View sv, Splexer_Tokens *output) {
+static inline int splexer_token_match(Splexer *splexer, Sp_String_View sv, Splexer_Token_Type *output) {
     if (!splexer || !sv.ptr) {
         return -1;
     }
 
-    const Splexer_Token_Table_Entry *entry = splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+    const Splexer_Operator *entry = splexer->op_table.data[(unsigned char) sv.ptr[0]];
     while (entry) {
         if (entry->sv.count < sv.count) {
             sv.count = entry->sv.count;
@@ -62,9 +62,9 @@ int splexer_init(Splexer *splexer, const char *path) {
         return 1;
     }
 
-    sp_arena_init(&splexer->tok_table.arena, 1024 * 1024);
+    sp_arena_init(&splexer->op_table.arena, 1024 * 1024);
 
-    for (Splexer_Tokens i = 0; i < SPLEXER_TOK_Unknown; ++i) {
+    for (Splexer_Token_Type i = 0; i < SPLEXER_TOK_Unknown; ++i) {
         switch (i) {
             case SPLEXER_TOK_ID:
             case SPLEXER_TOK_IntLiteral:
@@ -79,22 +79,22 @@ int splexer_init(Splexer *splexer, const char *path) {
                 }
 
                 const Sp_String_View sv = sp_cstr_slice(SPLEXER_TOKEN_REGISTRY[i]);
-                Splexer_Token_Table_Entry **bucket = &splexer->tok_table.data[(unsigned char) sv.ptr[0]];
+                Splexer_Operator **bucket = &splexer->op_table.data[(unsigned char) sv.ptr[0]];
 
                 while (*bucket && (*bucket)->sv.count >= sv.count) {
                     if (sp_sv_eq(&sv, &(*bucket)->sv)) {
                         sp_log(SP_ERROR, "splexer_init() attempted to register two duplicate tokens!");
-                        sp_arena_destroy(&splexer->tok_table.arena);
+                        sp_arena_destroy(&splexer->op_table.arena);
                         fclose(f);
                         return 1;
                     }
                     bucket = &(*bucket)->next;
                 }
 
-                Splexer_Token_Table_Entry *entry = sp_arena_new(&splexer->tok_table.arena, Splexer_Token_Table_Entry);
+                Splexer_Operator *entry = sp_arena_new(&splexer->op_table.arena, Splexer_Operator);
                 if (!entry) {
                     sp_log(SP_ERROR, "splexer_init() Sp_Arena unable to allocate token table entry");
-                    sp_arena_destroy(&splexer->tok_table.arena);
+                    sp_arena_destroy(&splexer->op_table.arena);
                     fclose(f);
                     return 1;
                 }
@@ -349,7 +349,7 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
                         .ptr = splexer->file.data + splexer->file_idx,
                         .count = splexer->file.count - splexer->file_idx,
                     };
-                    Splexer_Tokens token_type;
+                    Splexer_Token_Type token_type;
                     int matched = splexer_token_match(splexer,
                                                       match,
                                                       &token_type);
@@ -450,7 +450,7 @@ void splexer_destroy(Splexer *splexer) {
     sp_da_free(&splexer->file);
     sp_da_free(&splexer->eols);
 
-    sp_arena_destroy(&splexer->tok_table.arena);
+    sp_arena_destroy(&splexer->op_table.arena);
 
     sp_da_free(&splexer->tokens);
 

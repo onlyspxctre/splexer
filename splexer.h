@@ -45,7 +45,7 @@ typedef enum {
     SPLEXER_TOK_OrOr,
     SPLEXER_TOK_Pound,
     SPLEXER_TOK_Unknown,
-} Splexer_Tokens;
+} Splexer_Token_Type;
 
 static const char *SPLEXER_TOKEN_REGISTRY[] = {
     [SPLEXER_TOK_LeftParen] = "(",
@@ -124,7 +124,7 @@ static const char *SPLEXER_TOKENS_LITERAL[] = {
 };
 
 typedef struct {
-    Splexer_Tokens type;
+    Splexer_Token_Type type;
     Sp_String_View sv;
     union {
         struct {
@@ -138,16 +138,16 @@ typedef struct {
     };
 } Splexer_Token;
 
-typedef struct Splexer_Token_Table_Entry {
-    Splexer_Tokens type;
+typedef struct Splexer_Operator {
+    Splexer_Token_Type type;
     Sp_String_View sv;
-    struct Splexer_Token_Table_Entry *next;
-} Splexer_Token_Table_Entry;
+    struct Splexer_Operator *next;
+} Splexer_Operator;
 
 typedef struct {
     Sp_Arena arena;
-    Splexer_Token_Table_Entry *data[256];
-} Splexer_Token_Table;
+    Splexer_Operator *data[256];
+} Splexer_Operator_Table;
 
 typedef struct {
     size_t line;
@@ -184,7 +184,7 @@ typedef struct {
     size_t file_idx;
     Sp_Dynamic_Array(size_t) eols;
 
-    Splexer_Token_Table tok_table;
+    Splexer_Operator_Table op_table;
 
     Splexer_Token tok;
 
