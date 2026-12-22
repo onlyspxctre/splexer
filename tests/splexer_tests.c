@@ -7,32 +7,32 @@ TEST(splexer_test_init_nullptr) {
     (void) state;
 
     Splexer *nullobj = NULL;
-    assert_true(splexer_init(nullobj, (Sp_String_View) {0}) != 0);
+    assert_int_not_equal(splexer_init(nullobj, (Sp_String_View) {0}), 0);
 }
 
 TEST(splexer_test_init_uninitialized) {
     (void) state;
 
     Splexer splexer = {0};
-    assert_true(splexer_init(&splexer, (Sp_String_View) {.ptr = NULL, .count = 5}) != 0);
+    assert_int_not_equal(splexer_init(&splexer, (Sp_String_View) {.ptr = NULL, .count = 5}), 0);
 }
 
 TEST(splexer_test_tokenize_empty) {
     (void) state;
 
     Splexer splexer = {0};
-    assert_true(splexer_init(&splexer, sp_cstr_slice("")) == 0);
-    assert_true(splexer_tokenize(&splexer) == SPLEXER_EOF);
-    assert_true(splexer.tokens.count == 0);
+    assert_int_equal(splexer_init(&splexer, sp_cstr_slice("")), 0);
+    assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
+    assert_int_equal(splexer.tokens.count, 0);
 }
 
 TEST(splexer_test_tokenize_whitespace) {
     (void) state;
 
     Splexer splexer = {0};
-    assert_true(splexer_init(&splexer, sp_cstr_slice("                   ")) == 0);
-    assert_true(splexer_tokenize(&splexer) == SPLEXER_EOF);
-    assert_true(splexer.tokens.count == 0);
+    assert_int_equal(splexer_init(&splexer, sp_cstr_slice("                   ")), 0);
+    assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
+    assert_int_equal(splexer.tokens.count, 0);
 }
 
 // Tests non-nullterminated string views passed into the source.
@@ -40,9 +40,9 @@ TEST(splexer_test_tokenize_slice) {
     (void) state;
 
     Splexer splexer = {0};
-    assert_true(splexer_init(&splexer, (Sp_String_View) {.ptr = "Fortnite", .count = 3}) == 0);
-    assert_true(splexer_tokenize(&splexer) == SPLEXER_EOF);
-    assert_true(splexer.tokens.count == 1);
+    assert_int_equal(splexer_init(&splexer, (Sp_String_View) {.ptr = "Fortnite", .count = 3}), 0);
+    assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
+    assert_int_equal(splexer.tokens.count, 1);
     assert_true(sp_sv_eq(&splexer.tokens.data[0].sv, &sp_cstr_slice("For")));
 }
 
