@@ -17,6 +17,17 @@ TEST(splexer_test_init_uninitialized) {
     assert_int_not_equal(splexer_init(&splexer, (Sp_String_View) {.ptr = NULL, .count = 5}), 0);
 }
 
+TEST(splexer_test_tokenize_zeroed) {
+    (void) state;
+
+    Splexer splexer = {0};
+    assert_int_equal(splexer_init(&splexer, (Sp_String_View) {0}), 0);
+    assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
+    assert_int_equal(splexer.tokens.count, 0);
+
+    splexer_destroy(&splexer);
+}
+
 TEST(splexer_test_tokenize_empty) {
     (void) state;
 
@@ -24,6 +35,8 @@ TEST(splexer_test_tokenize_empty) {
     assert_int_equal(splexer_init(&splexer, sp_cstr_slice("")), 0);
     assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
     assert_int_equal(splexer.tokens.count, 0);
+
+    splexer_destroy(&splexer);
 }
 
 TEST(splexer_test_tokenize_whitespace) {
@@ -33,6 +46,8 @@ TEST(splexer_test_tokenize_whitespace) {
     assert_int_equal(splexer_init(&splexer, sp_cstr_slice("                   ")), 0);
     assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
     assert_int_equal(splexer.tokens.count, 0);
+
+    splexer_destroy(&splexer);
 }
 
 // Tests non-nullterminated string views passed into the source.
@@ -44,11 +59,14 @@ TEST(splexer_test_tokenize_slice) {
     assert_int_equal(splexer_tokenize(&splexer), SPLEXER_EOF);
     assert_int_equal(splexer.tokens.count, 1);
     assert_true(sp_sv_eq(&splexer.tokens.data[0].sv, &sp_cstr_slice("For")));
+
+    splexer_destroy(&splexer);
 }
 
 static const struct CMUnitTest splexer_tests[] = {
     cmocka_unit_test(splexer_test_init_nullptr),
     cmocka_unit_test(splexer_test_init_uninitialized),
+    cmocka_unit_test(splexer_test_tokenize_zeroed),
     cmocka_unit_test(splexer_test_tokenize_empty),
     cmocka_unit_test(splexer_test_tokenize_whitespace),
     cmocka_unit_test(splexer_test_tokenize_slice),
