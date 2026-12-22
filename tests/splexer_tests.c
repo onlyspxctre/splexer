@@ -1,5 +1,7 @@
 #include <cmocka.h>
 #include <splexer.h>
+#include <stdio.h>
+#include <string.h>
 
 typedef struct {
     Splexer_Token_Type type;
@@ -235,6 +237,154 @@ TEST(splexer_test_integer_suffix_before_period) {
     assert_tokens(splexer, expected, ARRAY_COUNT(expected));
 }
 
+TEST(splexer_test_string_literals) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_DQSTR("hello; world"),
+        EXPECTED_SQSTR("a\tb"),
+        EXPECTED_DQSTR("it's"),
+        EXPECTED_SQSTR("say \"hi\""),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("\"hello; world\" 'a\tb' \"it's\" 'say \"hi\"'")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_adjacent_strings) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_DQSTR(""),
+        EXPECTED_SQSTR(""),
+        EXPECTED_DQSTR("a"),
+        EXPECTED_SQSTR("b"),
+        EXPECTED_OP(";", SPLEXER_OP_Semicolon),
+        EXPECTED_ID("next"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("\"\"''\"a\"'b';next")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_raw_string_escapes) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_DQSTR("a\\n\\t\\\"b"),
+        EXPECTED_SQSTR("it\\'s"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("\"a\\n\\t\\\"b\" 'it\\'s'")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_comment_delimiters_in_strings) {
+    Splexer *splexer = *state;
+    const Splexer_Comment_Rule line = {
+        .start_pattern = sp_cstr_slice("//"),
+        .policy = SPLEXER_COMMENT_IGNORE,
+    };
+    const Splexer_Comment_Rule block = {
+        .start_pattern = sp_cstr_slice("/*"),
+        .end_pattern = sp_cstr_slice("*/"),
+        .policy = SPLEXER_COMMENT_REJECT,
+    };
+    const Expected_Token expected[] = {
+        EXPECTED_DQSTR("// hello"),
+        EXPECTED_SQSTR("/* hello */"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("\"// hello\" '/* hello */'")), 0);
+    assert_int_equal(splexer_comment_rule_register(splexer, &line), 0);
+    assert_int_equal(splexer_comment_rule_register(splexer, &block), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_string_escape_parity) {
+    Splexer *splexer = *state;
+    const char quotes[] = {'"', '\''};
+    const char *prefixes[] = {"", "abc"};
+    enum { MAX_SLASHES = 16 };
+
+    for (size_t q = 0; q < ARRAY_COUNT(quotes); ++q) {
+        for (size_t p = 0; p < ARRAY_COUNT(prefixes); ++p) {
+            for (size_t n = 0; n <= MAX_SLASHES; ++n) {
+                char body[sizeof("abc") + MAX_SLASHES + 1];
+                size_t len = strlen(prefixes[p]);
+                memcpy(body, prefixes[p], len);
+                memset(body + len, '\\', n);
+                len += n;
+                // An odd run escapes the first quote, making it part of the body.
+                if (n % 2) body[len++] = quotes[q];
+                body[len] = '\0';
+
+                char source[sizeof(body) + 2];
+                snprintf(source, sizeof(source), "%c%s%c", quotes[q], body, quotes[q]);
+                const Expected_Token expected[] = {
+                    quotes[q] == '"' ? EXPECTED_DQSTR(body) : EXPECTED_SQSTR(body),
+                };
+
+                assert_int_equal(splexer_init(splexer, sp_cstr_slice(source)), 0);
+                assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+                assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+                splexer_destroy(splexer);
+            }
+        }
+    }
+}
+
+TEST(splexer_test_unterminated_strings) {
+    Splexer *splexer = *state;
+    const char *sources[] = {
+        "\"",
+        "'",
+        "\"abc",
+        "'abc",
+        "\"abc\\\"",
+        "'abc\\'",
+        "\"abc\\",
+        "'abc\\",
+    };
+
+    for (size_t i = 0; i < ARRAY_COUNT(sources); ++i) {
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(sources[i])), 0);
+        assert_int_equal(tokenize_all(splexer), SPLEXER_ERROR);
+        assert_int_equal(splexer->tokens.count, 0);
+        splexer_destroy(splexer);
+    }
+}
+
+TEST(splexer_test_newline_in_strings) {
+    Splexer *splexer = *state;
+    const char *sources[] = {
+        "\"\n\"",
+        "'\n'",
+        "\"abc\ndef\"",
+        "'abc\ndef'",
+    };
+
+    for (size_t i = 0; i < ARRAY_COUNT(sources); ++i) {
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(sources[i])), 0);
+        assert_int_equal(tokenize_all(splexer), SPLEXER_ERROR);
+        assert_int_equal(splexer->tokens.count, 0);
+        splexer_destroy(splexer);
+    }
+}
+
+TEST(splexer_test_unterminated_string_after_tokens) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_ID("msg"),
+        EXPECTED_OP("=", SPLEXER_OP_Assign),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("msg = \"unfinished")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_ERROR);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
 static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_init_nullptr),
     REGISTER_TEST(splexer_test_init_uninitialized),
@@ -249,6 +399,14 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_integer_suffixes),
     REGISTER_TEST(splexer_test_integer_boundaries),
     REGISTER_TEST(splexer_test_integer_suffix_before_period),
+    REGISTER_TEST(splexer_test_string_literals),
+    REGISTER_TEST(splexer_test_adjacent_strings),
+    REGISTER_TEST(splexer_test_raw_string_escapes),
+    REGISTER_TEST(splexer_test_comment_delimiters_in_strings),
+    REGISTER_TEST(splexer_test_string_escape_parity),
+    REGISTER_TEST(splexer_test_unterminated_strings),
+    REGISTER_TEST(splexer_test_newline_in_strings),
+    REGISTER_TEST(splexer_test_unterminated_string_after_tokens),
 };
 
 int main(void) { return cmocka_run_group_tests(splexer_tests, NULL, NULL); }
