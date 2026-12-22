@@ -28,6 +28,17 @@ typedef struct {
 #define EXPECTED_OP(name, op) \
     (Expected_Token) { .type = SPLEXER_TOK_Operator, .spelling = (name), .op_type = (op) }
 
+#define EXPECTED_UNKNOWN(name) \
+    (Expected_Token) { .type = SPLEXER_TOK_Unknown, .spelling = (name) }
+
+static Splexer_Return_Code tokenize_all(Splexer *splexer) {
+    Splexer_Return_Code status;
+    do {
+        status = splexer_tokenize(splexer);
+    } while (status == SPLEXER_OK);
+    return status;
+}
+
 static void assert_tokens(const Splexer *splexer, const Expected_Token *expected, const size_t expected_count) {
     assert_int_equal(expected_count, splexer->tokens.count);
 
@@ -122,6 +133,108 @@ TEST(splexer_test_tokenize_slice) {
     assert_true(sp_sv_eq(&splexer->tokens.data[0].sv, &sp_cstr_slice("For")));
 }
 
+TEST(splexer_test_identifiers) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_ID("foo"),
+        EXPECTED_ID("_foo"),
+        EXPECTED_ID("_"),
+        EXPECTED_ID("foo123"),
+        EXPECTED_ID("__foo_bar"),
+        EXPECTED_ID("Foo_2B"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("foo _foo\t_ foo123\n__foo_bar Foo_2B")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_keywords_as_identifiers) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_ID("if"),
+        EXPECTED_ID("else"),
+        EXPECTED_ID("while"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("if else while")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_identifier_boundaries) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_ID("foo"),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_ID("bar"),
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_ID("length"),
+        EXPECTED_OP(";", SPLEXER_OP_Semicolon),
+        EXPECTED_ID("baz"),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("foo+bar.length;baz")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_integer_literals) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_INT("0", 0),
+        EXPECTED_INT("123456789", 0),
+        EXPECTED_INT("340282366920938463463374607431768211456", 0),
+    };
+
+    // The last literal is 2^128. Recognition must not depend on machine integer widths.
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("0 123456789 340282366920938463463374607431768211456")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_integer_suffixes) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_INT("42u", 1),
+        EXPECTED_INT("42u64", 3),
+        EXPECTED_INT("7", 0),
+        EXPECTED_INT("123ULL", 3),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("42u 42u64 7 123ULL")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_integer_boundaries) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_OP("-", SPLEXER_OP_Minus),
+        EXPECTED_INT("42", 0),
+        EXPECTED_OP(";", SPLEXER_OP_Semicolon),
+        EXPECTED_INT("123", 0),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_INT("456", 0),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("-42;123+456")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_integer_suffix_before_period) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_INT("42u64", 3),
+        EXPECTED_FLOAT(".5", 0),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("42u64.5")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
 static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_init_nullptr),
     REGISTER_TEST(splexer_test_init_uninitialized),
@@ -129,6 +242,13 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_tokenize_empty),
     REGISTER_TEST(splexer_test_tokenize_whitespace),
     REGISTER_TEST(splexer_test_tokenize_slice),
+    REGISTER_TEST(splexer_test_identifiers),
+    REGISTER_TEST(splexer_test_keywords_as_identifiers),
+    REGISTER_TEST(splexer_test_identifier_boundaries),
+    REGISTER_TEST(splexer_test_integer_literals),
+    REGISTER_TEST(splexer_test_integer_suffixes),
+    REGISTER_TEST(splexer_test_integer_boundaries),
+    REGISTER_TEST(splexer_test_integer_suffix_before_period),
 };
 
 int main(void) { return cmocka_run_group_tests(splexer_tests, NULL, NULL); }
