@@ -14,7 +14,7 @@ EXAMPLES := assembler
 SPTL_VERSION := 0fd347a
 SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
-.PHONY: all tests clean depsclean (EXAMPLES)
+.PHONY: all clean depsclean (EXAMPLES)
 
 ifneq ($(RELEASE),)
 CFLAGS += -O2 -flto
@@ -79,8 +79,9 @@ valgrind: main
 	LD_LIBRARY_PATH=./build valgrind --leak-check=full --track-origins=yes ./main
 
 test: $(BUILDDIR)/splexer_tests
+	$<
 
-$(BUILDDIR)/splexer_tests: tests/splexer_tests.c $(BUILDDIR)/libsplexer.so
+$(BUILDDIR)/splexer_tests: tests/splexer_tests.c $(BUILDDIR)/libsplexer.a
 	$(CC) $(CFLAGS) -I. -o $@ $< -L$(BUILDDIR) -l:libsplexer.a -lcmocka
 
 $(EXAMPLES):
