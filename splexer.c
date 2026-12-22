@@ -33,7 +33,7 @@ static inline int splexer_op_match(Splexer *splexer, Sp_String_View sv, Splexer_
 }
 
 int splexer_init(Splexer *splexer, Sp_String_View src_sv) {
-    if (!splexer || !src_sv.ptr || src_sv.count) {
+    if (!splexer || (!src_sv.ptr && src_sv.count)) {
         return 1;
     }
 
