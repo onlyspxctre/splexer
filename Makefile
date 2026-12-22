@@ -43,7 +43,7 @@ $(OBJDIR)/%.o: %.c $(INCLUDEDIR)/sptl.h
 	$(CC) $(CFLAGS) -DSP_WIN32_EXPORT $(EXTRAFLAGS) -o $@ -c $<
 
 else
-all: $(BUILDDIR)/libsplexer.so $(BUILDDIR)/libsplexer.a test
+all: $(BUILDDIR)/libsplexer.so $(BUILDDIR)/libsplexer.a
 
 main: main.c $(BUILDDIR)/libsplexer.so
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -L$(BUILDDIR) -I. -l:libsplexer.so
