@@ -26,6 +26,7 @@ TEST(splexer_test_tokenize_zeroed) {
     assert_int_equal(splexer.tokens.count, 0);
 
     splexer_destroy(&splexer);
+    assert_int_equal(memcmp(&splexer, &(Splexer) {0}, sizeof(Splexer)), 0);
 }
 
 TEST(splexer_test_tokenize_empty) {
@@ -37,6 +38,7 @@ TEST(splexer_test_tokenize_empty) {
     assert_int_equal(splexer.tokens.count, 0);
 
     splexer_destroy(&splexer);
+    assert_int_equal(memcmp(&splexer, &(Splexer) {0}, sizeof(Splexer)), 0);
 }
 
 TEST(splexer_test_tokenize_whitespace) {
@@ -48,6 +50,7 @@ TEST(splexer_test_tokenize_whitespace) {
     assert_int_equal(splexer.tokens.count, 0);
 
     splexer_destroy(&splexer);
+    assert_int_equal(memcmp(&splexer, &(Splexer) {0}, sizeof(Splexer)), 0);
 }
 
 // Tests non-nullterminated string views passed into the source.
@@ -61,6 +64,7 @@ TEST(splexer_test_tokenize_slice) {
     assert_true(sp_sv_eq(&splexer.tokens.data[0].sv, &sp_cstr_slice("For")));
 
     splexer_destroy(&splexer);
+    assert_int_equal(memcmp(&splexer, &(Splexer) {0}, sizeof(Splexer)), 0);
 }
 
 static const struct CMUnitTest splexer_tests[] = {

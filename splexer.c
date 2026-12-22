@@ -388,4 +388,6 @@ void splexer_destroy(Splexer *splexer) {
     sp_da_free(&splexer->tokens);
 
     sp_da_free(&splexer->comment_rules);
+
+    *splexer = (Splexer) {0};
 }
