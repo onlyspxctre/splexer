@@ -14,7 +14,7 @@ EXAMPLES := assembler
 SPTL_VERSION := 0fd347a
 SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
-.PHONY: all tests clean $(EXAMPLES)
+.PHONY: all tests clean depsclean (EXAMPLES)
 
 ifneq ($(RELEASE),)
 CFLAGS += -O2 -flto
@@ -93,3 +93,6 @@ clean:
 	rm -rf $(BUILDDIR)
 	rm -rf $(OBJDIR)
 	rm -rf $(INCLUDEDIR)
+
+depsclean:
+	rm -rf $(DEPSDIR)
