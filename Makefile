@@ -11,10 +11,10 @@ export LDFLAGS := -fuse-ld=lld
 EXAMPLEDIR := ./examples
 EXAMPLES := assembler
 
-SPTL_VERSION := e78d8c2
+SPTL_VERSION := 0fd347a
 SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
-.PHONY: all clean $(EXAMPLES)
+.PHONY: all tests clean $(EXAMPLES)
 
 ifneq ($(RELEASE),)
 CFLAGS += -O2 -flto
@@ -43,7 +43,7 @@ $(OBJDIR)/%.o: %.c $(INCLUDEDIR)/sptl.h
 	$(CC) $(CFLAGS) -DSP_WIN32_EXPORT $(EXTRAFLAGS) -o $@ -c $<
 
 else
-all: $(BUILDDIR)/libsplexer.so $(BUILDDIR)/libsplexer.a
+all: $(BUILDDIR)/libsplexer.so $(BUILDDIR)/libsplexer.a test
 
 main: main.c $(BUILDDIR)/libsplexer.so
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -L$(BUILDDIR) -I. -l:libsplexer.so
@@ -77,6 +77,11 @@ $(SPTL_DIR).tar.gz:
 
 valgrind: main
 	LD_LIBRARY_PATH=./build valgrind --leak-check=full --track-origins=yes ./main
+
+test: $(BUILDDIR)/splexer_tests
+
+$(BUILDDIR)/splexer_tests: tests/splexer_tests.c $(BUILDDIR)/libsplexer.so
+	$(CC) $(CFLAGS) -I. -o $@ $< -L$(BUILDDIR) -l:libsplexer.a -lcmocka
 
 $(EXAMPLES):
 	$(MAKE) -C $(EXAMPLEDIR)/$@
