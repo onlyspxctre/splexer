@@ -635,6 +635,41 @@ TEST(splexer_test_unterminated_string_after_tokens) {
     assert_tokens(splexer, expected, ARRAY_COUNT(expected));
 }
 
+TEST(splexer_test_comment_registration) {
+    Splexer *splexer = *state;
+    Splexer_Comment_Rule rule = {.policy = SPLEXER_COMMENT_IGNORE};
+
+    assert_int_equal(splexer_init(splexer, (Sp_String_View) {0}), 0);
+    assert_int_not_equal(splexer_comment_rule_register(splexer, NULL), 0);  // null rule
+    assert_int_not_equal(splexer_comment_rule_register(splexer, &rule), 0); // no start pattern
+
+    rule.start_pattern = sp_cstr_slice("//");
+    assert_int_not_equal(splexer_comment_rule_register(NULL, &rule), 0); // null splexer object
+    assert_int_equal(splexer_comment_rule_register(splexer, &rule), 0);
+    rule.policy = SPLEXER_COMMENT_REJECT;
+    assert_int_not_equal(splexer_comment_rule_register(splexer, &rule), 0); // no duplicate start pattern rules
+}
+
+TEST(splexer_test_comment_ignore) {
+    Splexer *splexer = *state;
+    const Splexer_Comment_Rule line = {
+        .start_pattern = sp_cstr_slice("//"),
+        .policy = SPLEXER_COMMENT_IGNORE,
+    };
+    const Splexer_Comment_Rule block = {
+        .start_pattern = sp_cstr_slice("/*"),
+        .end_pattern = sp_cstr_slice("*/"),
+        .policy = SPLEXER_COMMENT_IGNORE,
+    };
+    const Expected_Token expected[] = {EXPECTED_ID("a"), EXPECTED_ID("b"), EXPECTED_ID("c")};
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("a// ignore\nb/* multi\nline */c")), 0);
+    assert_int_equal(splexer_comment_rule_register(splexer, &line), 0);
+    assert_int_equal(splexer_comment_rule_register(splexer, &block), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
 static const struct CMUnitTest splexer_tests[] = {
     cmocka_unit_test(splexer_test_init_nullptr),
     REGISTER_TEST(splexer_test_init_uninitialized),
@@ -666,6 +701,8 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_unterminated_strings),
     REGISTER_TEST(splexer_test_newline_in_strings),
     REGISTER_TEST(splexer_test_unterminated_string_after_tokens),
+    REGISTER_TEST(splexer_test_comment_registration),
+    REGISTER_TEST(splexer_test_comment_ignore),
 };
 
 int main(void) { return cmocka_run_group_tests(splexer_tests, NULL, NULL); }
