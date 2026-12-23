@@ -14,7 +14,7 @@ EXAMPLES := assembler
 SPTL_VERSION := 0fd347a
 SPTL_DIR := $(DEPSDIR)/sptl.h-$(SPTL_VERSION)
 
-.PHONY: all clean depsclean (EXAMPLES)
+.PHONY: all clean depsclean $(EXAMPLES)
 
 ifneq ($(RELEASE),)
 CFLAGS += -O2 -flto
@@ -68,9 +68,6 @@ $(SPTL_DIR).tar.gz:
 	mkdir -p $(SPTL_DIR)
 	curl -fsSL -o $(SPTL_DIR).tar.gz https://github.com/onlyspxctre/sptl.h/archive/$(SPTL_VERSION).tar.gz
 	tar xf $(SPTL_DIR).tar.gz -C $(SPTL_DIR) --strip-components=1
-
-valgrind: main
-	LD_LIBRARY_PATH=./build valgrind --leak-check=full --track-origins=yes ./main
 
 test: $(BUILDDIR)/splexer_tests
 	$<
