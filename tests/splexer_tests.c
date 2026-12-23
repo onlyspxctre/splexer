@@ -109,14 +109,14 @@ TEST(splexer_test_init_uninitialized) {
 TEST(splexer_test_tokenize_zeroed) {
     Splexer *splexer = *state;
     assert_int_equal(splexer_init(splexer, (Sp_String_View) {0}), 0);
-    assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
     assert_int_equal(splexer->tokens.count, 0);
 }
 
 TEST(splexer_test_tokenize_empty) {
     Splexer *splexer = *state;
     assert_int_equal(splexer_init(splexer, sp_cstr_slice("")), 0);
-    assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
     assert_int_equal(splexer->tokens.count, 0);
 }
 
@@ -131,7 +131,7 @@ TEST(splexer_test_tokenize_whitespace) {
 TEST(splexer_test_tokenize_slice) {
     Splexer *splexer = *state;
     assert_int_equal(splexer_init(splexer, (Sp_String_View) {.ptr = "Fortnite", .count = 3}), 0);
-    assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
     assert_int_equal(splexer->tokens.count, 1);
     assert_true(sp_sv_eq(&splexer->tokens.data[0].sv, &sp_cstr_slice("For")));
 }
