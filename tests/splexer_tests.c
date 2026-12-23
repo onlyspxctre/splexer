@@ -374,6 +374,119 @@ TEST(splexer_test_period_disambiguation) {
     assert_tokens(splexer, expected, ARRAY_COUNT(expected));
 }
 
+TEST(splexer_test_operator_registry) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_OP("(", SPLEXER_OP_LeftParen),
+        EXPECTED_OP(")", SPLEXER_OP_RightParen),
+        EXPECTED_OP("{", SPLEXER_OP_LeftBraces),
+        EXPECTED_OP("}", SPLEXER_OP_RightBraces),
+        EXPECTED_OP(";", SPLEXER_OP_Semicolon),
+        EXPECTED_OP(",", SPLEXER_OP_Comma),
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_OP("->", SPLEXER_OP_Arrow),
+        EXPECTED_OP("=", SPLEXER_OP_Assign),
+        EXPECTED_OP("==", SPLEXER_OP_Equality),
+        EXPECTED_OP("!=", SPLEXER_OP_Inequality),
+        EXPECTED_OP("<", SPLEXER_OP_Less),
+        EXPECTED_OP(">", SPLEXER_OP_Greater),
+        EXPECTED_OP("<=", SPLEXER_OP_LessEq),
+        EXPECTED_OP(">=", SPLEXER_OP_GreaterEq),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_OP("-", SPLEXER_OP_Minus),
+        EXPECTED_OP("*", SPLEXER_OP_Asterisk),
+        EXPECTED_OP("/", SPLEXER_OP_Slash),
+        EXPECTED_OP("+=", SPLEXER_OP_PlusEq),
+        EXPECTED_OP("-=", SPLEXER_OP_MinusEq),
+        EXPECTED_OP("*=", SPLEXER_OP_AsteriskEq),
+        EXPECTED_OP("/=", SPLEXER_OP_SlashEq),
+        EXPECTED_OP("++", SPLEXER_OP_Increment),
+        EXPECTED_OP("--", SPLEXER_OP_Decrement),
+        EXPECTED_OP("<<", SPLEXER_OP_ShiftLeft),
+        EXPECTED_OP(">>", SPLEXER_OP_ShiftRight),
+        EXPECTED_OP("<<=", SPLEXER_OP_ShiftLeftEq),
+        EXPECTED_OP(">>=", SPLEXER_OP_ShiftRightEq),
+        EXPECTED_OP("&&", SPLEXER_OP_AndAnd),
+        EXPECTED_OP("||", SPLEXER_OP_OrOr),
+        EXPECTED_OP("#", SPLEXER_OP_Pound),
+    };
+
+    assert_int_equal(ARRAY_COUNT(expected), SPLEXER_OP_Unknown);
+    for (size_t i = 0; i < ARRAY_COUNT(expected); ++i) {
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(expected[i].spelling)), 0);
+        assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+        assert_tokens(splexer, &expected[i], 1);
+        splexer_destroy(splexer);
+    }
+}
+
+typedef struct {
+    const char *source;
+    Expected_Token expected[3];
+} Operator_Case;
+
+static void assert_operator_cases(Splexer *splexer, const Operator_Case *cases, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        const Operator_Case *test = &cases[i];
+        size_t n = 0;
+        while (n < ARRAY_COUNT(test->expected) && test->expected[n].spelling) {
+            ++n;
+        }
+
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(test->source)), 0);
+        assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+        assert_tokens(splexer, test->expected, n);
+        splexer_destroy(splexer);
+    }
+}
+
+TEST(splexer_test_operator_maximal_munch) {
+    Splexer *splexer = *state;
+    const Operator_Case cases[] = {
+        {"+++", {EXPECTED_OP("++", SPLEXER_OP_Increment), EXPECTED_OP("+", SPLEXER_OP_Plus)}},
+        {"---", {EXPECTED_OP("--", SPLEXER_OP_Decrement), EXPECTED_OP("-", SPLEXER_OP_Minus)}},
+        {"++++", {EXPECTED_OP("++", SPLEXER_OP_Increment), EXPECTED_OP("++", SPLEXER_OP_Increment)}},
+        {"----", {EXPECTED_OP("--", SPLEXER_OP_Decrement), EXPECTED_OP("--", SPLEXER_OP_Decrement)}},
+        {"===", {EXPECTED_OP("==", SPLEXER_OP_Equality), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {"====", {EXPECTED_OP("==", SPLEXER_OP_Equality), EXPECTED_OP("==", SPLEXER_OP_Equality)}},
+        {"!==", {EXPECTED_OP("!=", SPLEXER_OP_Inequality), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {"<<<", {EXPECTED_OP("<<", SPLEXER_OP_ShiftLeft), EXPECTED_OP("<", SPLEXER_OP_Less)}},
+        {">>>", {EXPECTED_OP(">>", SPLEXER_OP_ShiftRight), EXPECTED_OP(">", SPLEXER_OP_Greater)}},
+        {"<<<=", {EXPECTED_OP("<<", SPLEXER_OP_ShiftLeft), EXPECTED_OP("<=", SPLEXER_OP_LessEq)}},
+        {">>>=", {EXPECTED_OP(">>", SPLEXER_OP_ShiftRight), EXPECTED_OP(">=", SPLEXER_OP_GreaterEq)}},
+        {"<<==", {EXPECTED_OP("<<=", SPLEXER_OP_ShiftLeftEq), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {">>==", {EXPECTED_OP(">>=", SPLEXER_OP_ShiftRightEq), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {"++=", {EXPECTED_OP("++", SPLEXER_OP_Increment), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {"--=", {EXPECTED_OP("--", SPLEXER_OP_Decrement), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+        {"-->", {EXPECTED_OP("--", SPLEXER_OP_Decrement), EXPECTED_OP(">", SPLEXER_OP_Greater)}},
+        {"->=", {EXPECTED_OP("->", SPLEXER_OP_Arrow), EXPECTED_OP("=", SPLEXER_OP_Assign)}},
+    };
+
+    assert_operator_cases(splexer, cases, ARRAY_COUNT(cases));
+}
+
+TEST(splexer_test_operator_adjacency) {
+    Splexer *splexer = *state;
+    const Operator_Case cases[] = {
+        {"+-", {EXPECTED_OP("+", SPLEXER_OP_Plus), EXPECTED_OP("-", SPLEXER_OP_Minus)}},
+        {"+=-=", {EXPECTED_OP("+=", SPLEXER_OP_PlusEq), EXPECTED_OP("-=", SPLEXER_OP_MinusEq)}},
+        {"*=/=", {EXPECTED_OP("*=", SPLEXER_OP_AsteriskEq), EXPECTED_OP("/=", SPLEXER_OP_SlashEq)}},
+        {"<= >=", {EXPECTED_OP("<=", SPLEXER_OP_LessEq), EXPECTED_OP(">=", SPLEXER_OP_GreaterEq)}},
+        {"<=>", {EXPECTED_OP("<=", SPLEXER_OP_LessEq), EXPECTED_OP(">", SPLEXER_OP_Greater)}},
+        {"=>", {EXPECTED_OP("=", SPLEXER_OP_Assign), EXPECTED_OP(">", SPLEXER_OP_Greater)}},
+        {"==!=", {EXPECTED_OP("==", SPLEXER_OP_Equality), EXPECTED_OP("!=", SPLEXER_OP_Inequality)}},
+        {"&&||", {EXPECTED_OP("&&", SPLEXER_OP_AndAnd), EXPECTED_OP("||", SPLEXER_OP_OrOr)}},
+        {"<<=>>=", {EXPECTED_OP("<<=", SPLEXER_OP_ShiftLeftEq), EXPECTED_OP(">>=", SPLEXER_OP_ShiftRightEq)}},
+        {"();", {EXPECTED_OP("(", SPLEXER_OP_LeftParen), EXPECTED_OP(")", SPLEXER_OP_RightParen), EXPECTED_OP(";", SPLEXER_OP_Semicolon)}},
+        {"{};", {EXPECTED_OP("{", SPLEXER_OP_LeftBraces), EXPECTED_OP("}", SPLEXER_OP_RightBraces), EXPECTED_OP(";", SPLEXER_OP_Semicolon)}},
+        {";;", {EXPECTED_OP(";", SPLEXER_OP_Semicolon), EXPECTED_OP(";", SPLEXER_OP_Semicolon)}},
+        {",,", {EXPECTED_OP(",", SPLEXER_OP_Comma), EXPECTED_OP(",", SPLEXER_OP_Comma)}},
+        {"**", {EXPECTED_OP("*", SPLEXER_OP_Asterisk), EXPECTED_OP("*", SPLEXER_OP_Asterisk)}},
+    };
+
+    assert_operator_cases(splexer, cases, ARRAY_COUNT(cases));
+}
+
 TEST(splexer_test_string_literals) {
     Splexer *splexer = *state;
     const Expected_Token expected[] = {
@@ -542,6 +655,9 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_float_suffixes),
     REGISTER_TEST(splexer_test_float_boundaries),
     REGISTER_TEST(splexer_test_period_disambiguation),
+    REGISTER_TEST(splexer_test_operator_registry),
+    REGISTER_TEST(splexer_test_operator_maximal_munch),
+    REGISTER_TEST(splexer_test_operator_adjacency),
     REGISTER_TEST(splexer_test_string_literals),
     REGISTER_TEST(splexer_test_adjacent_strings),
     REGISTER_TEST(splexer_test_raw_string_escapes),
