@@ -237,6 +237,77 @@ TEST(splexer_test_integer_suffix_before_period) {
     assert_tokens(splexer, expected, ARRAY_COUNT(expected));
 }
 
+TEST(splexer_test_float_literals) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_FLOAT("0.0", 0),
+        EXPECTED_FLOAT("3.14", 0),
+        EXPECTED_FLOAT("123.456", 0),
+        EXPECTED_FLOAT("0.000001", 0),
+        EXPECTED_FLOAT("0001.2500", 0),
+        EXPECTED_FLOAT("1.", 0),
+        EXPECTED_FLOAT(".5", 0),
+        EXPECTED_FLOAT(".0", 0),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("0.0 3.14 123.456 0.000001 0001.2500 1. .5 .0")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_float_suffixes) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_FLOAT("3.14f", 1),
+        EXPECTED_FLOAT("3.14F", 1),
+        EXPECTED_FLOAT("3.14f32", 3),
+        EXPECTED_FLOAT("3.14f64", 3),
+        EXPECTED_FLOAT("3.14L", 1),
+        EXPECTED_FLOAT(".5f", 1),
+        EXPECTED_FLOAT(".5f32", 3),
+        EXPECTED_FLOAT("1.f", 1),
+        EXPECTED_FLOAT("1.0custom123", 9),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("3.14f 3.14F 3.14f32 3.14f64 3.14L .5f .5f32 1.f 1.0custom123")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
+TEST(splexer_test_float_boundaries) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_OP("-", SPLEXER_OP_Minus),
+        EXPECTED_FLOAT("3.14", 0),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_FLOAT(".5", 0),
+        EXPECTED_FLOAT("3.14", 0),
+        EXPECTED_OP(";", SPLEXER_OP_Semicolon),
+        EXPECTED_FLOAT("1.5", 0),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_FLOAT("2.5", 0),
+        EXPECTED_FLOAT("3.14f", 1),
+        EXPECTED_OP("*", SPLEXER_OP_Asterisk),
+        EXPECTED_INT("2", 0),
+        EXPECTED_FLOAT("1.0", 0),
+        EXPECTED_OP("==", SPLEXER_OP_Equality),
+        EXPECTED_FLOAT("2.0", 0),
+        EXPECTED_OP("(", SPLEXER_OP_LeftParen),
+        EXPECTED_FLOAT("3.14", 0),
+        EXPECTED_OP(")", SPLEXER_OP_RightParen),
+        EXPECTED_FLOAT("3.14", 0),
+        EXPECTED_OP(",", SPLEXER_OP_Comma),
+        EXPECTED_FLOAT("2.71", 0),
+        EXPECTED_FLOAT("1.", 0),
+        EXPECTED_OP("+", SPLEXER_OP_Plus),
+        EXPECTED_FLOAT("2.", 0),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("-3.14 +.5 3.14; 1.5+2.5 3.14f*2 1.0==2.0 (3.14) 3.14,2.71 1.+2.")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
 TEST(splexer_test_string_literals) {
     Splexer *splexer = *state;
     const Expected_Token expected[] = {
@@ -399,6 +470,9 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_integer_suffixes),
     REGISTER_TEST(splexer_test_integer_boundaries),
     REGISTER_TEST(splexer_test_integer_suffix_before_period),
+    REGISTER_TEST(splexer_test_float_literals),
+    REGISTER_TEST(splexer_test_float_suffixes),
+    REGISTER_TEST(splexer_test_float_boundaries),
     REGISTER_TEST(splexer_test_string_literals),
     REGISTER_TEST(splexer_test_adjacent_strings),
     REGISTER_TEST(splexer_test_raw_string_escapes),
