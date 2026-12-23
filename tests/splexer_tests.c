@@ -308,6 +308,31 @@ TEST(splexer_test_float_boundaries) {
     assert_tokens(splexer, expected, ARRAY_COUNT(expected));
 }
 
+TEST(splexer_test_period_disambiguation) {
+    Splexer *splexer = *state;
+    const Expected_Token expected[] = {
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_ID("foo"),
+
+        EXPECTED_ID("foo"),
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_ID("bar"),
+
+        EXPECTED_ID("foo"),
+        EXPECTED_FLOAT(".5", 0),
+
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+
+        EXPECTED_OP(".", SPLEXER_OP_Period),
+        EXPECTED_FLOAT(".5", 0),
+    };
+
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice(".foo foo.bar foo.5 .. ..5")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_tokens(splexer, expected, ARRAY_COUNT(expected));
+}
+
 TEST(splexer_test_string_literals) {
     Splexer *splexer = *state;
     const Expected_Token expected[] = {
@@ -473,6 +498,7 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_float_literals),
     REGISTER_TEST(splexer_test_float_suffixes),
     REGISTER_TEST(splexer_test_float_boundaries),
+    REGISTER_TEST(splexer_test_period_disambiguation),
     REGISTER_TEST(splexer_test_string_literals),
     REGISTER_TEST(splexer_test_adjacent_strings),
     REGISTER_TEST(splexer_test_raw_string_escapes),
