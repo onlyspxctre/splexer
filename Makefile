@@ -27,9 +27,6 @@ CC +=  --target=x86_64-w64-mingw32
 
 all: $(BUILDDIR)/splexer.dll $(BUILDDIR)/libsplexer-win.a
 
-main.exe: main.c $(BUILDDIR)/splexer.dll
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -L$(BUILDDIR) -I. -l:splexer.dll
-
 $(BUILDDIR)/%.dll: $(OBJDIR)/%.o
 	mkdir -p $(BUILDDIR)
 	$(CC) $(LDFLAGS) -shared $< -o $@ -Wl,--out-implib,$(BUILDDIR)/lib$*.dll.a -Wl,--output-def,$(BUILDDIR)/$*.def
@@ -44,9 +41,6 @@ $(OBJDIR)/%.o: %.c $(INCLUDEDIR)/sptl.h
 
 else
 all: $(BUILDDIR)/libsplexer.so $(BUILDDIR)/libsplexer.a
-
-main: main.c $(BUILDDIR)/libsplexer.so
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< -L$(BUILDDIR) -I. -l:libsplexer.so
 
 $(BUILDDIR)/lib%.so: $(OBJDIR)/%.o
 	mkdir -p $(BUILDDIR)
