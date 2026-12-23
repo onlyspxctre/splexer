@@ -1,6 +1,7 @@
 #include <cmocka.h>
 #include <splexer.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -121,8 +122,8 @@ TEST(splexer_test_tokenize_empty) {
 
 TEST(splexer_test_tokenize_whitespace) {
     Splexer *splexer = *state;
-    assert_int_equal(splexer_init(splexer, sp_cstr_slice("                   ")), 0);
-    assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+    assert_int_equal(splexer_init(splexer, sp_cstr_slice("    \n\t\r\n     \n\t\r\n          ")), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
     assert_int_equal(splexer->tokens.count, 0);
 }
 
@@ -133,6 +134,46 @@ TEST(splexer_test_tokenize_slice) {
     assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
     assert_int_equal(splexer->tokens.count, 1);
     assert_true(sp_sv_eq(&splexer->tokens.data[0].sv, &sp_cstr_slice("For")));
+}
+
+TEST(splexer_test_tokenize_unterminated) {
+    Splexer *splexer = *state;
+
+    static const char unterminated[] = {
+        'F',
+        'O',
+        'R',
+    };
+    assert_int_equal(splexer_init(splexer, (Sp_String_View) {.ptr = unterminated, .count = sizeof(unterminated)}), 0);
+    assert_int_equal(tokenize_all(splexer), SPLEXER_EOF);
+    assert_int_equal(splexer->tokens.count, 1);
+    assert_true(sp_sv_eq(&splexer->tokens.data[0].sv, &sp_cstr_slice("FOR")));
+}
+
+TEST(splexer_test_source_ownership) {
+    (void) state;
+    Splexer splexer = {0};
+    const char original[] = "foo += 42u64;";
+    char *source = malloc(sizeof(original));
+    assert_non_null(source);
+    memcpy(source, original, sizeof(original));
+
+    const Sp_String_View view = {.ptr = source, .count = sizeof(original) - 1};
+    assert_int_equal(splexer_init(&splexer, view), 0);
+    assert_ptr_equal(splexer.src_sv.ptr, source);
+    assert_memory_equal(source, original, sizeof(original));
+
+    assert_int_equal(tokenize_all(&splexer), SPLEXER_EOF);
+    assert_int_equal(splexer.tokens.count, 4);
+    assert_ptr_equal(splexer.tokens.data[0].sv.ptr, source);
+    assert_ptr_equal(splexer.tokens.data[1].sv.ptr, source + 4);
+    assert_ptr_equal(splexer.tokens.data[2].sv.ptr, source + 7);
+    assert_ptr_equal(splexer.tokens.data[3].sv.ptr, source + 12);
+    assert_memory_equal(source, original, sizeof(original));
+
+    splexer_destroy(&splexer);
+    assert_memory_equal(source, original, sizeof(original));
+    free(source);
 }
 
 TEST(splexer_test_identifiers) {
@@ -488,6 +529,8 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_tokenize_empty),
     REGISTER_TEST(splexer_test_tokenize_whitespace),
     REGISTER_TEST(splexer_test_tokenize_slice),
+    REGISTER_TEST(splexer_test_tokenize_unterminated),
+    cmocka_unit_test(splexer_test_source_ownership),
     REGISTER_TEST(splexer_test_identifiers),
     REGISTER_TEST(splexer_test_keywords_as_identifiers),
     REGISTER_TEST(splexer_test_identifier_boundaries),
