@@ -523,7 +523,7 @@ TEST(splexer_test_unterminated_string_after_tokens) {
 }
 
 static const struct CMUnitTest splexer_tests[] = {
-    REGISTER_TEST(splexer_test_init_nullptr),
+    cmocka_unit_test(splexer_test_init_nullptr),
     REGISTER_TEST(splexer_test_init_uninitialized),
     REGISTER_TEST(splexer_test_tokenize_zeroed),
     REGISTER_TEST(splexer_test_tokenize_empty),
