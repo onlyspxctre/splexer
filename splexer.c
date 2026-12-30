@@ -240,6 +240,9 @@ Splexer_Token_Line splexer_token_get_line(Splexer *splexer, const Splexer_Token 
 }
 
 Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
+    if (!splexer) return SPLEXER_ERROR;
+    if (splexer->state == SPLEXER_STATE_TERMINATE) return SPLEXER_EOF;
+
     Splexer_Append_Code tok_status;
 
     Splexer_Comment_Rule *curr_rule = NULL;
@@ -371,13 +374,14 @@ Splexer_Return_Code splexer_tokenize(Splexer *splexer) {
     }
 
 lex:
+    splexer->state = splexer->src_offset >= splexer->src_sv.count ? SPLEXER_STATE_TERMINATE : SPLEXER_STATE_IDLE;
+
     if (splexer->token.sv.ptr) {
         sp_da_push(&splexer->tokens, splexer->token);
+        splexer_token_clear(splexer);
+        return SPLEXER_OK;
     }
-
-    splexer_token_clear(splexer);
-    splexer->state = splexer->src_offset >= splexer->src_sv.count ? SPLEXER_STATE_TERMINATE : SPLEXER_STATE_IDLE;
-    return splexer->src_offset >= splexer->src_sv.count ? SPLEXER_EOF : SPLEXER_OK;
+    return SPLEXER_EOF;
 }
 
 void splexer_destroy(Splexer *splexer) {

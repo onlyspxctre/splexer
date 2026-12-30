@@ -127,6 +127,30 @@ TEST(splexer_test_tokenize_whitespace) {
     assert_int_equal(splexer->tokens.count, 0);
 }
 
+TEST(splexer_test_tokenize_eof) {
+    Splexer *splexer = *state;
+    const char *nospace = "x";
+    const char *spaced = "x ";
+
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(nospace)), 0);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_OK);
+        assert_int_equal(splexer->tokens.count, 1);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+        assert_int_equal(splexer->tokens.count, 1);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+        assert_int_equal(splexer->tokens.count, 1);
+        splexer_destroy(splexer);
+
+        assert_int_equal(splexer_init(splexer, sp_cstr_slice(spaced)), 0);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_OK);
+        assert_int_equal(splexer->tokens.count, 1);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+        assert_int_equal(splexer->tokens.count, 1);
+        assert_int_equal(splexer_tokenize(splexer), SPLEXER_EOF);
+        assert_int_equal(splexer->tokens.count, 1);
+        splexer_destroy(splexer);
+}
+
 // Tests non-nullterminated string views passed into the source.
 TEST(splexer_test_tokenize_slice) {
     Splexer *splexer = *state;
@@ -676,6 +700,7 @@ static const struct CMUnitTest splexer_tests[] = {
     REGISTER_TEST(splexer_test_tokenize_zeroed),
     REGISTER_TEST(splexer_test_tokenize_empty),
     REGISTER_TEST(splexer_test_tokenize_whitespace),
+    REGISTER_TEST(splexer_test_tokenize_eof),
     REGISTER_TEST(splexer_test_tokenize_slice),
     REGISTER_TEST(splexer_test_tokenize_unterminated),
     cmocka_unit_test(splexer_test_source_ownership),
